@@ -1,0 +1,2694 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>123go · 远程协助</title>
+<style>
+  :root{ --bg:#0f1622; --panel:#16202e; --line:#263244; --txt:#d8e2f0; --muted:#9cb2cd;
+         --accent:#3da9fc; --ok:#39d98a; --warn:#ffb454; --err:#ff6b6b;
+         /* color-scheme 决定 UA 怎么画原生控件（滚动条、下拉、表单）。
+            不声明的话 WebKitGTK/部分 Windows 主题会把 select 画成白底浅字，直接看不清。 */
+         color-scheme:dark; }
+  *{ box-sizing:border-box; }
+  body{ margin:0; font-family:-apple-system,"Segoe UI",Roboto,"Microsoft YaHei",sans-serif;
+        background:var(--bg); color:var(--txt); }
+  header{ padding:14px 20px; border-bottom:1px solid var(--line); display:flex; align-items:center;
+          gap:12px; flex-wrap:wrap; }
+  header b{ font-size:18px; }
+  .tabs{ display:flex; gap:8px; margin-left:auto; }
+  .tab{ padding:8px 16px; border:1px solid var(--line); border-radius:8px; cursor:pointer; color:var(--muted); }
+  .tab.active{ background:var(--accent); color:#04223d; border-color:var(--accent); font-weight:600; }
+  .wrap{ padding:20px; max-width:1440px; margin:0 auto; }
+  .grid{ display:grid; grid-template-columns:minmax(320px,1fr) minmax(420px,1.35fr); gap:18px; align-items:start; }
+  @media (max-width:1080px){ .grid{ grid-template-columns:1fr; } }
+  .card{ background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px 18px; margin-bottom:18px; }
+  .card h3{ margin:0 0 12px; font-size:15px; color:var(--accent); display:flex; align-items:center; gap:8px; }
+  /* 区块折叠：点标题右侧「收起」把整个卡片缩成一个小按钮，点它（或卡片任意位置）再展开 */
+  .card h3 .fold{ margin-left:auto; flex-shrink:0; }
+  .card.folded{ padding:6px 12px; margin-bottom:10px; cursor:pointer; }
+  .card.folded > *:not(h3){ display:none !important; }
+  .card.folded h3{ margin:0; font-size:13px; }
+  .row{ display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:10px; }
+  label{ font-size:13px; color:var(--muted); }
+  label.inline{ min-width:96px; }
+  input,select,textarea{ background:#0b121c; border:1px solid var(--line); color:var(--txt);
+        padding:8px 10px; border-radius:8px; font-family:inherit; font-size:13px; }
+  input[type=number]{ min-width:78px; }
+  input.grow{ flex:1; min-width:150px; }
+  /* select 必须显式关掉原生外观：WebKitGTK(国产 OS 上的 WebView) 与某些 Windows 主题
+     会忽略作者配色，把下拉画成「白底 + 浅字」——字直接看不见。自绘箭头保证可读。 */
+  select{ appearance:none; -webkit-appearance:none; padding-right:28px;
+        background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%239cb2cd' stroke-width='1.6'/%3E%3C/svg%3E");
+        background-repeat:no-repeat; background-position:right 9px center; background-size:10px 6px; }
+  select option{ background:#0b121c; color:var(--txt); }
+  /* 会话 ID 有效期下拉：紧凑版（贴在「会话ID」标签旁） */
+  select.mini-sel{ padding:5px 26px 5px 8px; font-size:12px; }
+  textarea{ width:100%; resize:vertical; }
+  button{ background:var(--accent); color:#04223d; border:0; padding:9px 16px; border-radius:8px;
+        cursor:pointer; font-weight:600; font-size:13px; font-family:inherit; }
+  button:disabled{ opacity:.45; cursor:not-allowed; }
+  button.ghost{ background:transparent; border:1px solid var(--line); color:var(--txt); }
+  /* 共享进行中的「停止共享」：实底红色高亮，和普通 ghost 形成强对比，
+     让用户一眼看出当前处于共享中、哪个按钮是退出入口。 */
+  button.danger{ background:#e5484d; color:#fff; border:1px solid #f0666a; }
+  button.danger:hover{ filter:brightness(1.12); }
+  button.mini{ padding:2px 8px; font-size:11px; font-weight:500; background:transparent;
+        border:1px solid var(--line); color:var(--muted); border-radius:6px; }
+  button.mini:hover{ color:var(--txt); border-color:var(--accent); }
+  /* 配对区两个关键动作（重新生成 / 复制配对信息）：默认 mini 太弱（透明底+灰字 11px）
+     在深色主题里几乎看不见，用户反馈「不明显」。加 emph 强调：accent 描边+accent 字、
+     稍大字号与内边距、悬停淡 accent 底，与工具栏普通 mini 拉开层级。 */
+  button.mini.emph{ padding:5px 14px; font-size:12px; font-weight:600;
+        border:1.5px solid var(--accent); color:var(--accent); border-radius:7px; }
+  button.mini.emph:hover{ background:var(--accent-soft,rgba(77,179,255,.12)); color:var(--accent);
+        border-color:var(--accent); filter:brightness(1.15); }
+  .hint{ font-size:12px; color:var(--muted); line-height:1.7; }
+  .sub{ margin-top:14px; padding-top:12px; border-top:1px dashed var(--line); }
+  .sub > b{ display:block; margin:0 0 6px; }
+  .inline-hint{ margin-left:8px; }
+  /* 徽标用「实底 + 同色系亮字」而不是「深底 + 亮字」：后者在深色主题里对比度只有
+     2~3:1，状态字几乎读不出来。这里强制 ≥7:1。 */
+  .badge{ font-size:12px; padding:3px 9px; border-radius:6px; background:#1d2a3c; color:var(--muted);
+        border:1px solid transparent;
+        max-width:380px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .badge.good{ background:#0f3b26; color:#9df3c6; border-color:#1f6b45; }
+  .badge.bad{ background:#4d1a1a; color:#ffc9c9; border-color:#8c3535; }
+  .badge.warnb{ background:#4a3410; color:#ffe0a8; border-color:#8a5f1a; }
+  .badge.clickable{ cursor:pointer; }
+  .badge.clickable:hover{ outline:1px solid var(--accent); }
+  /* 对话方向标识：受助机侧=发往操作员端 / 操作员侧=发往受助端 */
+  .dir-badge{ font-size:11px; font-weight:500; padding:2px 8px; border-radius:10px; margin-left:8px;
+        vertical-align:middle; background:var(--accent-soft,#16314d); color:var(--accent,#4db3ff);
+        border:1px solid var(--accent,#4db3ff); }
+  code{ font-family:ui-monospace,Consolas,monospace; background:#0b121c; padding:1px 5px; border-radius:4px; }
+  .status{ font-size:13px; color:var(--muted); margin-top:8px; word-break:break-all; line-height:1.6; }
+  .err{ color:var(--err); }
+  .ok{ color:var(--ok); }
+  .warn{ color:var(--warn); }
+  .code{ font-family:ui-monospace,Consolas,monospace; font-size:16px; letter-spacing:1px;
+        color:var(--accent); font-weight:700; }
+  /* 画面 */
+  .stage{ position:relative; background:#000; border-radius:8px; overflow:hidden; min-height:120px;
+        display:flex; align-items:center; justify-content:center; }
+  #viewerCanvas{ display:block; max-width:100%; height:auto; background:#000;
+        image-rendering:auto; touch-action:none;
+        /* 蓝色箭头光标：操控受助机时与本地系统光标一眼区分开（热点=箭头尖端 2,1） */
+        cursor:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='22'%20height='22'%20viewBox='0%200%2022%2022'%3E%3Cpath%20d='M2%201%20L2%2017.6%20L6%2014%20L8.8%2019.6%20L11.8%2018.2%20L9%2012.6%20L14.6%2012.6%20Z'%20fill='%231e6fff'%20stroke='%23ffffff'%20stroke-width='1.5'%20stroke-linejoin='round'/%3E%3C/svg%3E") 2 1, default; }
+  .stage .empty{ color:#5b6b80; font-size:13px; padding:28px 12px; text-align:center; }
+  /* 指标条 */
+  .stats{ display:flex; flex-wrap:wrap; gap:6px 14px; font-size:12px; color:var(--muted); margin-top:10px; }
+  .stats i{ font-style:normal; color:var(--txt); font-weight:600; }
+  /* 「本机 ↔ 对端」连接质量徽标：贴在受助机「停止共享」旁。语义只属于受助机本端
+     （数据来自受助机自身的采集/编码/发送遥测），不放到操作员工具栏以免含义模糊。 */
+  .linkq{ display:inline-flex; gap:8px; align-items:center; margin-left:6px; }
+  .linkq .qlab{ font-size:12px; color:var(--muted); }
+  /* 对话 */
+  .chat{ height:220px; overflow-y:auto; border:1px solid var(--line); border-radius:8px;
+        padding:10px; background:#0b121c; display:flex; flex-direction:column; gap:8px; }
+  .msg{ max-width:92%; padding:7px 10px; border-radius:8px; font-size:13px; line-height:1.55; }
+  .msg .head{ font-size:11px; color:var(--muted); margin-bottom:3px; display:flex; gap:8px; align-items:center; }
+  .msg .body{ white-space:pre-wrap; word-break:break-all; font-family:ui-monospace,Consolas,monospace; }
+  .msg.mine{ align-self:flex-end; background:#173656; }
+  .msg.peer{ align-self:flex-start; background:#1c2636; }
+  .msg.sys{ align-self:center; background:transparent; color:var(--muted); font-size:12px; }
+  .chat-send{ margin-top:10px; display:flex; flex-direction:column; gap:8px; }
+  .chat-send .bar{ display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .chk{ font-size:12px; color:var(--muted); display:flex; align-items:center; gap:6px; cursor:pointer; }
+  .chk input{ padding:0; }
+  a.back{ color:var(--muted); text-decoration:none; font-size:13px; }
+  #toast{ position:fixed; left:50%; bottom:26px; transform:translateX(-50%); background:#1d2a3c;
+        border:1px solid var(--line); color:var(--txt); padding:9px 16px; border-radius:8px;
+        font-size:13px; display:none; z-index:99; }
+  /* ---- 独立窗口（“远程协助”搬到自己的窗口里） ----
+     画面要能跟着窗口长：窗口拉多大画面就多大，所以舞台用 flex 撑满剩余高度，
+     画布本身只改 CSS 尺寸（内部分辨率仍由受助机决定），缩放交给我们自己算。 */
+  body.standalone{ overflow:hidden; }
+  body.standalone header{ padding:8px 14px; }
+  body.standalone .tabs{ display:none; }
+  body.standalone .wrap{ padding:0; max-width:none; }
+  body.standalone .grid{ display:block; }
+  body.standalone #hostCol{ display:none; }
+  body.standalone #sec-file{ display:none !important; }
+  body.standalone #viewCol .card{ margin:0; border:0; border-radius:0;
+        height:100vh; display:flex; flex-direction:column; }
+  body.standalone .stage{ flex:1; min-height:0; border-radius:0; }
+  body.standalone #viewerCanvas{ max-width:none; }
+  .toolbar{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px; }
+  .toolbar .sp{ flex:1; }
+  .zoomlab{ font-size:12px; color:var(--muted); min-width:44px; text-align:center; }
+  /* 全屏态（body.fs）：隐藏页头与连接面板，只留工具行与画面。
+     Esc 或「退出全屏」按钮还原。全屏的意义就是看画面——
+     会话码、信令徽标这些一次性配置信息在连接建立后就多余了。 */
+  body.fs header{ display:none; }
+  body.fs #viewCol .card{ margin:0; border:0; border-radius:0; }
+  body.fs #opCard{ height:100vh; display:flex; flex-direction:column; }
+  body.fs #opCard>h3, body.fs #opCard>.row, body.fs #opCard>.status,
+  body.fs #opCard>.stats, body.fs #opCard>.hint{ display:none; }
+  body.fs #opCard .stage{ flex:1; min-height:0; }
+  body.fs:not(.standalone) #opChatCard{ display:none; }
+  body.fs #viewerCanvas{ max-width:none; max-height:none; }
+
+  /* ---- 连接设置模态（开源版：信令/中继/共享口令就地配置 + 注册码激活）---- */
+  #connModal{ position:fixed; inset:0; background:rgba(0,0,0,.55); z-index:60; display:none;
+        align-items:center; justify-content:center; padding:24px; }
+  #connModal.show{ display:flex; }
+  #connModal .ccard{ background:var(--panel); border:1px solid var(--line); border-radius:14px;
+        padding:22px 26px; width:560px; max-width:94vw; max-height:88vh; overflow:auto; }
+  #connModal h2{ margin:0 0 6px; font-size:17px; color:var(--accent); }
+  #connModal .hint{ font-size:12px; color:var(--muted); line-height:1.7; margin:0 0 12px; }
+  #connModal label{ display:block; font-size:12px; color:var(--muted); margin:10px 0 4px; }
+  #connModal input,#connModal select{ width:100%; box-sizing:border-box; background:var(--bg);
+        color:var(--fg); border:1px solid var(--line); border-radius:8px; padding:8px 10px; font-size:13px; }
+  #connModal .row2{ display:flex; gap:10px; margin-top:14px; flex-wrap:wrap; }
+  #connModal button{ cursor:pointer; border-radius:8px; border:1px solid var(--line);
+        background:var(--panel); color:var(--fg); padding:8px 14px; font-size:13px; }
+  #connModal button.primary{ background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+  #connModal .cstat{ font-size:12px; margin-top:10px; min-height:16px; color:var(--muted); white-space:pre-wrap; }
+
+  /* ---- 独立窗口顶部工具条 + 浮层（仅 standalone 显示，复用当前会话）----
+     操作员独立窗口里，画面占满整窗；对话 / 文件不再堆在长页面底部（容易被挤出视口），
+     而是收进顶部工具条的两个按钮，点击弹出浮层，直接复用当前已连通的会话，无需重填机器码/会话 ID。 */
+  #standBar{ position:fixed; top:0; left:0; right:0; height:42px; display:none;
+        align-items:center; gap:8px; padding:0 12px; background:var(--panel);
+        border-bottom:1px solid var(--line); z-index:60; }
+  #standBar .sb-title{ font-weight:600; color:var(--accent); margin-right:6px; }
+  #standBar button{ background:#223047; color:var(--txt); border:1px solid var(--line);
+        border-radius:7px; padding:6px 16px; font-weight:600; font-size:13px; }
+  #standBar button:hover{ background:#2c3d57; border-color:var(--accent); }
+  #standBar .sp{ flex:1; }
+  body.standalone #standBar{ display:flex; }
+  body.standalone #sec-screen{ padding-top:42px; }
+  /* 顶栏收起态（仅独立窗口）：隐藏工具条、画面占满整窗，左上角留展开把手 */
+  body.standalone.bar-hidden #standBar{ display:none; }
+  body.standalone.bar-hidden header{ display:none; }
+  body.standalone.bar-hidden #sec-screen{ padding-top:0; }
+  body.standalone.bar-hidden .recon-banner{ top:10px; }
+  #sbExpandBtn{ position:fixed; top:8px; right:8px; z-index:65; display:none;
+        background:#223047; color:var(--txt); border:1px solid var(--line);
+        border-radius:7px; padding:6px 12px; font-weight:600; font-size:12px; cursor:pointer; }
+  #sbExpandBtn:hover{ background:#2c3d57; border-color:var(--accent); }
+  body.standalone.bar-hidden #sbExpandBtn{ display:block; }
+  /* 断连/重连状态横幅：固定居中置顶，自动重连与手动重连都会触发，
+     独立窗口里放大字号并避开顶部工具条，确保"卡住时"一眼能看到在重连。 */
+  .recon-banner{ position:fixed; left:50%; top:10px; transform:translateX(-50%); z-index:80;
+        display:flex; align-items:center; gap:8px; background:#b3500a; color:#fff;
+        padding:7px 16px; border-radius:8px; font-size:13px; font-weight:600;
+        box-shadow:0 4px 16px rgba(0,0,0,.4); }
+  body.standalone .recon-banner{ top:54px; font-size:15px; padding:10px 20px; }
+  .recon-banner .spin{ width:13px; height:13px; border:2px solid rgba(255,255,255,.5);
+        border-top-color:#fff; border-radius:50%; animation:reconSpin .8s linear infinite; }
+  @keyframes reconSpin{ to{ transform:rotate(360deg); } }
+  /* 致命错误横幅（机器码/会话不匹配、缺凭据等）：fixed 置顶，全屏/独立窗口下同样可见；
+     连接致命失败时弹出并常驻，不被随后的 WebSocket 关闭（onclose「已断开」）覆盖。 */
+  .fatal-banner{ position:fixed; left:50%; top:10px; transform:translateX(-50%); z-index:90;
+        display:flex; align-items:center; gap:10px; max-width:80vw; background:#b31414; color:#fff;
+        padding:10px 14px; border-radius:8px; font-size:13px; font-weight:600; line-height:1.45;
+        box-shadow:0 4px 18px rgba(0,0,0,.5); }
+  body.standalone .fatal-banner{ top:54px; font-size:15px; padding:12px 18px; max-width:86vw; }
+  body.standalone.bar-hidden .fatal-banner{ top:10px; }
+  .fatal-banner .fb-close{ margin-left:2px; border:0; background:rgba(255,255,255,.18); color:#fff;
+        border-radius:6px; padding:2px 9px; font-size:16px; line-height:1; cursor:pointer; }
+  .fatal-banner .fb-close:hover{ background:rgba(255,255,255,.34); }
+  /* 浮层：对话 / 文件 */
+  .stand-pop{ position:fixed; top:50px; right:14px; width:384px; max-height:74vh;
+        display:none; flex-direction:column; background:var(--panel); color:var(--txt);
+        border:1px solid var(--line); border-radius:12px; box-shadow:0 10px 36px rgba(0,0,0,.45);
+        z-index:70; overflow:hidden; }
+  .stand-pop.show{ display:flex; }
+  .stand-pop-head{ display:flex; justify-content:space-between; align-items:center;
+        padding:9px 14px; background:#1b2738; border-bottom:1px solid var(--line); font-weight:600; }
+  .stand-pop-close{ border:0; background:transparent; color:var(--muted); font-size:18px;
+        line-height:1; cursor:pointer; padding:0 4px; }
+  .stand-pop-close:hover{ color:var(--txt); }
+  .stand-pop-body{ padding:12px 14px; overflow:auto; }
+  .stand-pop-body .card{ background:transparent; border:0; padding:0; margin:0; }
+  .stand-pop-body .card h3{ margin:0 0 10px; }
+  .stand-pop-body .sub{ border-top-color:var(--line); }
+  /* 连接管理浮层：书签表格 + 新建表单，比对话/文件浮层宽一些 */
+  #standMgrPop{ width:560px; max-width:94vw; }
+  #standMgrPop table{ width:100%; border-collapse:collapse; font-size:12px; }
+  #standMgrPop th,#standMgrPop td{ text-align:left; padding:4px 6px; border-bottom:1px solid var(--line); word-break:break-all; }
+  #standMgrPop .op{ color:var(--accent); cursor:pointer; margin-right:10px; white-space:nowrap; }
+  #standMgrPop .op.del{ color:var(--err); margin-right:0; }
+  /* 从连接管理连接「受助机」书签时：本独立窗口切为受助机面板（显示共享卡片、隐藏操作员画面） */
+  body.standalone.stand-host #hostCol{ display:block; }
+  body.standalone.stand-host #opCard{ display:none; }
+  /* 本机受控端窗口：手动重连/连接管理是操作员端功能，受助设置窗口不显示 */
+  body.standalone.stand-host #sbReconnect,
+  body.standalone.stand-host #sbMgr{ display:none; }
+  /* 机器码/会话ID 字段组：行内布局进样式表（内联 style 会以更高优先级
+     压住下方 vconn 的 display:none——fix45 就是这么失效的，勿再改回内联） */
+  .codeField{ display:inline-flex; align-items:center; gap:6px; min-width:0; }
+  /* 已连接的独立操作员窗口：受控端机器码/会话ID 写进原生窗口标题栏，
+     页面内不再占位显示（行内的连接/断开/刷新画面按钮保留） */
+  body.standalone.vconn .codeField{ display:none; }
+  /* 会话码显示更清晰：等宽 + 大写 + 字距 + 高亮 */
+  .code-val{ font-family:ui-monospace,Consolas,monospace; letter-spacing:2px; font-weight:700;
+        text-transform:uppercase; color:var(--accent); font-size:15px; }
+  /* 会话 ID 展示样式（保留接口形态，开源版恒显真实值）。
+     打码只改「显示」，输入框的真实值另存 dataset.real——复制/连接始终用真实值。 */
+  input.masked{ color:var(--muted); letter-spacing:3px; }
+</style>
+</head>
+<body>
+
+<header>
+  <b>123go · 远程协助</b>
+  <span class="badge clickable" id="relayBadge" title="信令连通状态；点此打开「连接设置」（信令/中继/共享口令）">信令: 检测中…</span>
+  <span class="badge clickable" id="capBadge" title="点此跳到键鼠注入说明">键鼠注入: 检测中…</span>
+  <div class="tabs">
+    <div class="tab active" data-t="screen">屏幕协助</div>
+    <div class="tab" data-t="file">文件传输</div>
+  </div>
+</header>
+
+<!-- 独立窗口顶部工具条 + 浮层（仅 standalone 显示，复用当前已连通的会话，免重填码） -->
+<div id="standBar">
+  <span class="sb-title">远程协助</span>
+  <button id="sbChat">对话</button>
+  <button id="sbFile">文件</button>
+  <button id="sbReconnect" title="当前连接卡死但还没自动判死时，点此立即强制重连">手动重连</button>
+  <button id="sbMgr" title="远程协助连接管理：书签一键直连，可新建/删除书签，免回主界面">连接管理</button>
+  <span class="sp"></span>
+  <button id="sbFull">全屏</button>
+  <button id="sbCollapse" title="收起工具条，让远端画面占满整窗；收起后点左上角「展开工具条」把手恢复">收起</button>
+</div>
+<!-- 顶栏收起后出现的浮动手柄：点它展开工具条 -->
+<button id="sbExpandBtn" title="展开顶部工具条">展开工具条</button>
+<div id="standChatPop" class="stand-pop">
+  <div class="stand-pop-head">对话 <button class="stand-pop-close" data-pop="chat">×</button></div>
+  <div class="stand-pop-body" id="standChatBody"></div>
+</div>
+<div id="standFilePop" class="stand-pop">
+  <div class="stand-pop-head">文件传输 <button class="stand-pop-close" data-pop="file">×</button></div>
+  <div class="stand-pop-body" id="standFileBody"></div>
+</div>
+<!-- 连接管理浮层（仅独立窗口）：书签列表 + 新建/更新，点「连接」在本窗口直接建立会话 -->
+<div id="standMgrPop" class="stand-pop">
+  <div class="stand-pop-head">连接管理（书签） <button class="stand-pop-close" data-pop="mgr">×</button></div>
+  <div class="stand-pop-body">
+    <div id="mgrList"><div class="hint">加载中…</div></div>
+    <div class="sub">
+      <b>新建 / 更新书签</b>
+      <div class="row">
+        <label class="inline">名称</label><input id="mgrName" class="grow" placeholder="例如 客户A-桌面" />
+        <label class="inline">角色</label>
+        <select id="mgrRole" title="操作员=去连别人；受助机=共享本机">
+          <option value="viewer">操作员（控制端）</option>
+          <option value="host">受助机（被控）</option>
+        </select>
+      </div>
+      <div class="row">
+        <label class="inline">机器码</label><input id="mgrMc" class="grow" placeholder="受助机机器码" />
+        <label class="inline">会话ID</label><input id="mgrSid" class="grow" placeholder="受助机会话 ID" />
+      </div>
+      <div class="row">
+        <label class="inline">备注</label><input id="mgrNote" class="grow" placeholder="可选" />
+        <button id="mgrSave">保存</button>
+        <button class="ghost" id="mgrReset">清空</button>
+      </div>
+      <div class="hint">信令/中继地址无需填写：登录后由服务端统一下发。</div>
+      <div class="status" id="mgrMsg"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 断连/重连时的醒目状态横幅：自动重连与手动重连都会触发，避免操作员对着卡死画面无感知 -->
+<div id="reconBanner" class="recon-banner" style="display:none">
+  <span class="spin"></span><span id="reconText">正在重新连接…</span>
+</div>
+
+<!-- 致命错误横幅（机器码/会话不匹配、缺凭据等连接致命失败）：fixed 置顶，全屏/独立窗口均可见，常驻直到重连成功或手动关闭 -->
+<div id="fatalBanner" class="fatal-banner" style="display:none">
+  <span id="fatalText"></span>
+  <button id="fatalClose" class="fb-close" title="关闭提示">×</button>
+</div>
+
+<div class="wrap">
+
+<!-- 连接设置模态：开源版无账户下发，信令/中继/共享口令在此就地配置（点页首「信令」徽标打开） -->
+<div id="connModal">
+  <div class="ccard">
+    <h2>⚙ 远程协助 · 连接设置</h2>
+    <p class="hint">与自托管 123go-relay 的参数。保存后下次开始共享 / 连接时生效；共享口令与
+       123go-relay 配置的 <code>auth</code> 保持一致即可免注册码自助激活。</p>
+    <label>信令地址（signal_url，如 https://relay.example.com）</label>
+    <input id="csSignal" autocomplete="off" placeholder="https://relay.example.com">
+    <label>中继地址（relay_url，host:port，如 relay.example.com:18443）</label>
+    <input id="csRelay" autocomplete="off" placeholder="relay.example.com:18443">
+    <label>共享口令（与 123go-relay 的 auth 一致；留空表示未设置）</label>
+    <input id="csAuth" type="password" autocomplete="new-password" placeholder="未设置">
+    <label>中继传输</label>
+    <select id="csTransport">
+      <option value="tcp">tcp（默认，明文，TLS 由 nginx 反代终止）</option>
+      <option value="quic">quic（全链路 TLS）</option>
+      <option value="kcp">kcp</option>
+    </select>
+    <div class="row2">
+      <button class="primary" id="csSave">保存设置</button>
+      <button id="csSelfEnroll" title="已保存共享口令后可用：本机自动换取专属设备凭据（推荐）">用共享口令激活本机</button>
+      <button id="csClose">关闭</button>
+    </div>
+    <label style="margin-top:16px">一次性注册码（服务端日志里那串 ABCD-EFGH-IJKL-MNPQ；无共享口令时用）</label>
+    <div class="row2" style="margin-top:4px">
+      <input id="csEnrollCode" autocomplete="off" placeholder="ABCD-EFGH-IJKL-MNPQ" style="flex:1;width:auto">
+      <button id="csCodeEnroll">用注册码激活</button>
+    </div>
+    <div class="cstat" id="csStat"></div>
+  </div>
+</div>
+
+
+<section id="sec-screen">
+  <div class="grid">
+    <!-- ================= 受助机 ================= -->
+    <div id="hostCol">
+      <div class="card">
+        <h3>受助机 · 共享本机屏幕</h3>
+        <div class="hint" id="hostInject" style="margin:0 0 12px">键鼠注入: 检测中…</div>
+        <div class="row" id="hostAllowRow">
+          <label class="inline">允许操作</label>
+          <label class="chk"><input type="checkbox" id="hostAllowKB" checked /> 键盘</label>
+          <label class="chk"><input type="checkbox" id="hostAllowMouse" checked /> 鼠标</label>
+          <span class="hint" style="margin-left:6px">共享中改勾选即时生效</span>
+        </div>
+        <div class="row">
+          <label class="inline">编码器</label>
+          <select id="hostEncoder">
+            <option value="deflate">无损 deflate（文字锐利，推荐看日志）</option>
+            <option value="jpeg">有损 jpeg（带宽更省，适合渐变画面）</option>
+          </select>
+        </div>
+        <div class="row">
+          <label class="inline">输出分辨率</label>
+          <select id="hostResMode" class="mini-sel" title="自适应：自动匹配操作员窗口大小；固定：手动指定输出分辨率">
+            <option value="auto">自适应（跟随操作员窗口）</option>
+            <option value="fixed">固定</option>
+          </select>
+          <span id="hostResFixed" style="display:none">
+            <input id="hostW" type="number" value="1280" style="width:72px" /> ×
+            <input id="hostH" type="number" value="800" style="width:72px" />
+            <button class="ghost" id="hostApplyRes">应用</button>
+          </span>
+          <span class="hint" id="hostResHint" style="margin-left:6px">缺省自适应：自动匹配操作员窗口，不必手动填</span>
+        </div>
+        <div class="row">
+          <button id="hostStart">开始共享</button>
+          <button class="ghost" id="hostStop" disabled>停止共享</button>
+          <span class="linkq" id="hostLinkQ" style="display:none"
+            title="本机 ↔ 操作员的连接质量（仅在共享中显示）：通道＝数据走 P2P 直连还是服务器中继；流畅度＝综合本机采集/编码/发送与网络状况的体验评分。">
+            <span class="qlab">本机 ↔ 操作员</span>
+            <span class="badge" id="hChanBadge">通道: 未连接</span>
+            <span class="badge" id="hSmoothBadge">流畅度: -</span>
+          </span>
+        </div>
+        <div class="row">
+          <label class="inline">机器码</label>
+          <input id="hostMachineCode" class="grow code-val" readonly placeholder="本机固定识别码（自动获取）" />
+        </div>
+        <div class="row">
+          <label class="inline">会话ID</label>
+          <span class="hint">临时（共享时生成，用后作废）</span>
+        </div>
+        <div class="row" style="margin-top:-4px">
+          <input id="hostSessionId" class="grow" readonly placeholder="每次协助临时生成" />
+          <button class="ghost mini emph" id="hostCopyPair">复制配对信息</button>
+        </div>
+        <div class="status" id="hostStatus">未共享。</div>
+        <div class="stats" id="hostStats" style="display:none">
+          <span>帧率 <i id="hFps">-</i> fps</span>
+          <span>画质 <i id="hQ">-</i></span>
+          <span>缩放 <i id="hScale">-</i></span>
+          <span>延迟 <i id="hLat">-</i> ms</span>
+          <span>码率 <i id="hKbps">-</i> kbps</span>
+          <span>待发 <i id="hBacklog">-</i></span>
+          <span>编码 <i id="hEnc">-</i> ms</span>
+          <span>最近调档 <i id="hLevel">-</i></span>
+          <span>编码 <i id="hCodec">-</i></span>
+        </div>
+        <div class="hint" style="margin-top:10px">
+          把「机器码 + 会话 ID」发给操作员即可接入。<b>会话 ID</b> 每次协助随机生成、
+          共享结束即作废（开源版仅提供临时会话，避免长期被重连，最安全）。
+          画面只传「变化的方块」，静止时几乎不占带宽；
+          链路变差时自动降档：无损/有损编码都优先保文字清晰（绝不做毁灭性的深度降采样），
+          先降帧率、有损编码画质最多退到可读水准。恢复后按相反顺序回补——始终把键鼠指令的响应放在第一位。
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>对话 · 受助机侧 <span class="dir-badge">发往操作员端</span></h3>
+        <div class="chat" id="hostChat"></div>
+        <div class="chat-send">
+          <textarea id="hostChatText" rows="2"
+            placeholder="输入要发给操作员的文本（如报错日志）。Enter 发送，Shift+Enter 换行"></textarea>
+          <div class="bar">
+            <button id="hostChatSend">发送</button>
+            <label class="chk"><input type="checkbox" id="hostChatClip" /> 同时写入本机剪贴板</label>
+            <span class="hint">操作员发来的文本会带「复制」按钮</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= 操作员 ================= -->
+    <div id="viewCol">
+      <div class="card" id="opCard">
+        <h3>操作员 · 接入协助</h3>
+        <div class="row">
+          <span class="codeField">
+            <label class="inline">机器码</label>
+            <input id="viewerMachineCode" class="grow" placeholder="受助机提供的机器码" />
+          </span>
+        </div>
+        <div class="row" style="margin-top:-4px">
+          <span class="codeField">
+            <label class="inline">会话ID</label>
+            <input id="viewerSessionId" class="grow" placeholder="受助机提供的会话 ID" />
+          </span>
+          <button id="viewerJoin">连接</button>
+          <button class="ghost" id="viewerLeave" disabled>断开</button>
+          <button class="ghost" id="viewerKeyframe" disabled title="画面花屏或错位时强制拉一帧整屏">刷新画面</button>
+        </div>
+        <div class="status" id="viewerStatus">未连接。</div>
+        <div class="toolbar">
+          <label class="inline" id="optStandaloneWrap" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;user-select:none"
+            title="勾选后点「连接」：在独立窗口中打开并自动接入（可缩放、可最大化、可拖到副屏）；不勾选则在当前窗口连接">
+            <input type="checkbox" id="optStandalone" checked style="vertical-align:middle"> 独立窗口</label>
+          <button class="ghost mini" id="btnFit">适应窗口</button>
+          <button class="ghost mini" id="btnZoomOut" title="缩小">−</button>
+          <span class="zoomlab" id="zoomLabel">100%</span>
+          <button class="ghost mini" id="btnZoomIn" title="放大">＋</button>
+          <button class="ghost mini" id="btnFull">全屏</button>
+          <button class="ghost mini" id="btnReconnect" title="当前连接卡死但还没自动判死时，点此立即强制重连">手动重连</button>
+        </div>
+        <div class="stage" id="viewerStage">
+          <div class="empty" id="viewerEmpty">连接后在此显示受助机屏幕</div>
+          <canvas id="viewerCanvas" width="1280" height="800" style="display:none"></canvas>
+        </div>
+        <div class="stats" id="viewerStats" style="display:none">
+          <span>收到 <i id="vFps">-</i> fps</span>
+          <span>码率 <i id="vKbps">-</i> kbps</span>
+          <span>画布 <i id="vSize">-</i></span>
+          <span>编码 <i id="vCodec">-</i></span>
+          <span>通道 <i id="vChan">-</i></span>
+          <span>键鼠注入 <i id="vInject">-</i></span>
+        </div>
+        <div class="hint" style="margin-top:10px" id="viewerHint">
+          连接成功后画面即开始推送；画布上可直接用鼠标键盘操作受助机。
+        </div>
+      </div>
+
+      <div class="card" id="opChatCard">
+        <h3>对话 · 操作员侧 <span class="dir-badge">发往受助端</span></h3>
+        <div class="chat" id="viewerChat"></div>
+        <div class="chat-send">
+          <textarea id="viewerChatText" rows="2"
+            placeholder="输入要发给受助机的命令或说明。Enter 发送，Shift+Enter 换行"></textarea>
+          <div class="bar">
+            <button id="viewerChatSend">发送</button>
+            <label class="chk"><input type="checkbox" id="viewerChatClip" checked /> 同时写入受助机剪贴板（对方可直接粘贴）</label>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 文件传输（双向·纯推送） ================= -->
+<!-- 彻底移除“列远端目录”（跨网络/权限场景极不稳，用户反复踩坑）；
+     改为纯推送模型：发送方在本地挑文件 → 对端落本机临时 inbox（程序一定有读写权限）
+     → 接收方打开接收目录手动复制（剪贴板自动写入仅作后台尽力而为，UI 不承诺）。 -->
+<section id="sec-file" style="display:none">
+  <!-- ============ 受助机列 ============ -->
+  <div class="card">
+    <h3>受助机 · 文件</h3>
+    <div class="hint" id="fhPair">文件通道随屏幕共享自动开启，无需手动设置。你发出的文件会落到操作员的机器；操作员发来的文件落在本机临时目录。</div>
+
+    <div class="sub">
+      <b>① 发送文件到操作员</b><span class="hint inline-hint">选本机文件 → 推送到操作员机器</span>
+      <div class="row">
+        <input id="fhSendPick" type="file" multiple />
+        <button id="fhSendBtn">发送到操作员</button>
+      </div>
+      <div class="status" id="fhSendStatus"></div>
+      <div class="progress" id="fhSendProg" style="display:none;height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:6px"><div class="bar" id="fhSendBar" style="height:100%;width:0%;background:var(--acc);transition:width .15s"></div></div>
+    </div>
+
+    <div class="sub">
+      <b>② 收到的文件（操作员发来）</b><span class="hint inline-hint" id="rcvFwdClipHint">文件保存在接收目录，打开后手动复制到目标位置</span>
+      <div class="row">
+        <button class="ghost" id="rcvFwdOpen">打开接收目录</button>
+        <button class="ghost" id="rcvFwdClean">清理已接收</button>
+      </div>
+      <div class="status" id="rcvFwdStatus"></div>
+      <ul id="rcvFwdItems" style="list-style:none;padding:0;margin:6px 0 0"></ul>
+    </div>
+  </div>
+
+  <!-- ============ 操作员列 ============ -->
+  <div class="card" id="opFileCard">
+    <h3>操作员 · 文件</h3>
+
+    <div class="sub">
+      <b>① 发送文件到受助机</b><span class="hint inline-hint">选本机文件 → 推送到受助机</span>
+      <div class="row">
+        <label class="inline">机器码</label>
+        <input id="fMachineCode" class="grow" placeholder="受助机机器码" />
+      </div>
+      <div class="row">
+        <label class="inline">会话ID</label>
+        <input id="fSessionId" class="grow" placeholder="受助机会话 ID" />
+      </div>
+      <div class="row">
+        <input id="fPick" type="file" multiple />
+        <button id="fSendBtn">发送到受助机</button>
+      </div>
+      <div class="status" id="fSendStatus"></div>
+      <div class="progress" id="fSendProg" style="display:none;height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:6px"><div class="bar" id="fSendBar" style="height:100%;width:0%;background:var(--acc);transition:width .15s"></div></div>
+    </div>
+
+    <div class="sub">
+      <b>② 收到的文件（受助机发来）</b><span class="hint inline-hint" id="rcvRevClipHint">文件保存在接收目录，打开后手动复制到目标位置</span>
+      <div class="row">
+        <button class="ghost" id="rcvRevOpen">打开接收目录</button>
+        <button class="ghost" id="rcvRevClean">清理已接收</button>
+      </div>
+      <div class="status" id="rcvRevStatus"></div>
+      <ul id="rcvRevItems" style="list-style:none;padding:0;margin:6px 0 0"></ul>
+    </div>
+  </div>
+</section>
+
+</div>
+
+<a class="back" href="/" id="backConsole" style="position:fixed;right:16px;bottom:14px;">← 返回控制台</a>
+<div id="toast"></div>
+
+<script type="module">
+const $ = id => document.getElementById(id);
+const origin = location.origin;
+
+// ---- 独立窗口模式 ----
+// 由 Go 侧打开窗口时附加 ?win=<id> 触发：隐藏受助机/文件页签，让画面撑满窗口。
+// 关闭时必须回报这个 id，否则 Go 侧那条窗口的消息循环与本地端口不会释放。
+const WIN_ID = (new URLSearchParams(location.search).get('win')||'').trim();
+const STANDALONE = WIN_ID !== '';
+if(STANDALONE) document.body.classList.add('standalone');
+// 内嵌在主界面 iframe 里时必须隐藏「← 返回控制台」：该链接 href="/" 只对
+// 浏览器直开的裸 remote.html 有意义。若在 iframe 里点击，会把整个 index.html
+// 再加载进 iframe——头部/页签/书签栏全部嵌套重复，表现为「界面混乱」
+// （真机 2026-10-06：主界面出现两套一模一样的顶栏）。
+try{
+  if(window.self !== window.top){
+    const bk = document.getElementById('backConsole');
+    if(bk) bk.style.display = 'none';
+  }
+}catch(e){ console.warn('[remote] 内嵌检测失败:', e); }
+// 原生全屏窗口标记：浏览器兜底模式(useBrowserUI)由 Go 侧附加 ?fsb=1，glaze 模式附加 ?fs=1。
+// 前端据此决定初始全屏方式，并在浏览器模式下禁用页面 requestFullscreen（会令 Chromium 渲染
+// 进程重启/页面重载->WebSocket 断开，即"全屏就断"的根因）。
+const FS_GLAZE = STANDALONE && new URLSearchParams(location.search).get('fs') === '1';
+const FS_BROWSER = STANDALONE && new URLSearchParams(location.search).get('fsb') === '1';
+// esc 用于把后端/对端来的文本安全地放进 innerHTML（这些文案里有路径、错误详情等
+// 不可控内容，直接拼进 HTML 会被 < > & 破坏排版，也可能被当成标签执行）。
+const esc = s => String(s==null?'':s)
+  .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+  .replace(/"/g,'&quot;');
+
+function api(path, opt){ return fetch(path, opt).then(r=>r.json()); }
+function postJSON(path, body){
+  return api(path, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body||{})});
+}
+// 带 60s 硬超时的 POST：/api/remote/share 这类后端要探信令连通性（最多 5 次重试、
+// 最长约 45s）的请求，绝不能裸 fetch——任何挂起路径都必须落到明确的错误提示。
+function postJSONTO(path, body, timeoutMs){
+  const opt = {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body||{})};
+  if(typeof AbortController === 'function'){
+    const ctrl = new AbortController(); opt.signal = ctrl.signal;
+    const timer = setTimeout(()=>ctrl.abort(), timeoutMs || 60000);
+    return fetch(path, opt).finally(()=>clearTimeout(timer)).then(r=>r.json());
+  }
+  return fetch(path, opt).then(r=>r.json());
+}
+function setStatus(id, msg, cls){ const e=$(id); e.textContent=msg; e.className='status '+(cls||''); }
+// injectSupported 由 /api/remote/capabilities 刷新。**必须显式声明**：这里跑在
+// ES module 的严格模式下，未声明就赋值会抛 ReferenceError，而被 loadCapabilities
+// 的 catch 吞掉，表现为“编码器下拉怎么都不更新”这种很难查的哑失败。
+let injectSupported = true;
+let toastTimer=null;
+function toast(msg, cls){
+  const t=$('toast'); t.textContent=msg; t.style.display='block';
+  t.style.color = cls==='err' ? 'var(--err)' : (cls==='ok' ? 'var(--ok)' : 'var(--txt)');
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>{ t.style.display='none'; }, 2600);
+}
+function fmtSize(n){
+  if(n<1024) return n+' B';
+  if(n<1048576) return (n/1024).toFixed(1)+' KB';
+  if(n<1073741824) return (n/1048576).toFixed(1)+' MB';
+  return (n/1073741824).toFixed(1)+' GB';
+}
+
+// ---- 写本机剪贴板：后端原生优先，浏览器兜底（写入不弹权限框） ----
+async function copyText(text){
+  try{ const r=await postJSON('/api/clipboard/os-text',{text}); if(r&&r.ok) return true; }catch(e){}
+  try{ await navigator.clipboard.writeText(text); return true; }catch(e){}
+  return false;
+}
+async function copyWithToast(text){
+  toast(await copyText(text) ? '已复制到剪贴板' : '复制失败', await copyText(text)?'ok':'err');
+}
+// 右键菜单装在后面的经典 <script> 块里，拿不到本模块作用域；
+// 把复制/提示挂到 window 供其调用（挂载发生在解析期，点击时必然已就绪）。
+window.copyText=copyText; window.toast=toast;
+
+// ---- 页签 ----
+document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
+  document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
+  t.classList.add('active');
+  const v=t.dataset.t;
+  ['screen','file'].forEach(s=>$('sec-'+s).style.display = s===v ? 'block' : 'none');
+});
+
+// ---- 通过 URL 参数带参打开（主界面「远程会话管理」书签点开时） ----
+// /remote.html?relay=<中继地址>&machine_code=<机器码>&session_id=<会话ID>&role=host|viewer
+(function applyQuery(){
+  const q=new URLSearchParams(location.search);
+  const machineCode=normCode(q.get('machine_code')||'');
+  const sessionId=normCode(q.get('session_id')||'');
+  const role=(q.get('role')||'').trim();
+  const relay=(q.get('relay')||'').trim();
+  // role=host：本窗口作为「本机受控端」使用——显示受助机设置/共享面板（隐藏操作员画面）。
+  // 由托盘「本机受控端」子菜单或独立受助窗口以 ?role=host 打开。
+  if(role==='host') document.body.classList.add('stand-host');
+  // 会话码显示更清晰：等宽 + 大写 + 字距
+  ['hostMachineCode','hostSessionId','viewerMachineCode','viewerSessionId','fMachineCode','fSessionId']
+    .forEach(id=>{ const el=$(id); if(el) el.classList.add('code-val'); });
+  if(machineCode && sessionId){
+    $('viewerMachineCode').value=machineCode;
+    $('viewerSessionId').value=sessionId;
+    $('fMachineCode').value=machineCode;   // 文件通道常与屏幕通道接入同一台受控机
+    $('fSessionId').value=sessionId;
+  }
+  // 书签里的「中继地址」在新版里对应 rdcli.relay_url；实际连接仍以客户端配置为准，
+  // 两者不一致时提示，避免用户以为书签没生效。
+  setTimeout(async()=>{
+    if(!relay) return;
+    try{
+      const r=await api('/api/remote/relaycheck');
+      if(r.signal_url && relay && r.signal_url!==relay){
+        chatAppend('viewerChat','sys','书签中继地址 '+relay+' 与当前配置 '+r.signal_url+' 不一致，实际以配置为准。');
+      }
+    }catch(e){}
+  }, 800);
+  if(role==='viewer' && machineCode && sessionId){ setTimeout(()=>$('viewerJoin').click(), 900); }
+})();
+
+// ---- 加载即检查信令与能力（不要等点了“开始共享”才发现连不上） ----
+// 徽标只放「短原因」，完整错误进 title。点徽标打开「连接设置」就地修改信令/中继/口令。
+let lastRelayCheck=null;
+async function refreshRelayBadge(){
+  const b=$('relayBadge');
+  b.textContent='信令: 检测中…'; b.className='badge clickable'; b.style.color='';
+  try{
+    const r=await api('/api/remote/relaycheck');
+    lastRelayCheck=r;
+    const addr=r.signal_url||'';
+    if(r.ok && r.verified===false){
+      // 旧服务端没有 /api/verify：只能证明服务在，凭据没被校验过。不能报纯绿。
+      b.textContent='信令: 已连接（未校验凭据）';
+      b.className='badge clickable warnb';
+      b.title='信令地址 '+addr+'\n'+(r.hint||'')+'\n\n点此打开「连接设置」修改信令/中继/共享口令。';
+    }else if(r.ok){
+      const byDevice = r.auth_source==='device';
+      b.textContent='信令: 已连接'+(r.auth_required?(byDevice?' · 凭据已校验':' · 口令已校验'):' · 服务端未要求鉴权');
+      b.className='badge clickable good';
+      b.title='信令地址 '+addr+'\n'+(r.hint||'')+'\n\n在「信令设置」可就地修改信令/中继地址与共享口令。';
+    }else if(r.auth_mismatch){
+      // 服务在、网络通，纯粹是凭据问题——最容易被误判成“网络不通”的一种。
+      const byDevice = r.auth_source==='device';
+      b.textContent='信令: '+(byDevice?'凭据未通过':'口令不匹配');
+      b.className='badge clickable bad';
+      b.title=(r.error||'')+'\n'+(r.hint||'')+'\n\n请在「信令设置」核对共享口令，或用管理员签发的注册码点「激活本机」。';
+    }else if(r.not_signal){
+      // 443 已被别的站点占用、地址漏写路径前缀时的典型症状：连得通但不是本服务。
+      b.textContent='信令: 地址不是本服务';
+      b.className='badge clickable bad';
+      b.title=(r.error||'')+'\n'+(r.hint||'')+'\n\n信令地址在「信令设置」中配置（或 config.json 的 rdcli.signal_url）。';
+    }else{
+      const err=r.error||'不可达';
+      const short=err.length>32 ? err.slice(0,32)+'…' : err;
+      b.textContent='信令: 未连接 · '+short;
+      b.className='badge clickable bad';
+      b.title=err+'\n'+(r.hint||'')+'\n\n点此打开「连接设置」检查信令地址；自托管 123go-relay 部署见 README。';
+    }
+    return r;
+  }catch(e){
+    b.textContent='信令: 检查失败'; b.className='badge clickable bad'; b.title=String(e);
+    return null;
+  }
+}
+
+
+// ---- 连接设置模态：开源版无账户下发，信令/中继/口令在此就地配置 ----
+(function(){
+  const modal=$('connModal');
+  function openConnModal(){
+    modal.classList.add('show');
+    $('csStat').textContent='';
+    api('/api/remote/config').then(c=>{
+      $('csSignal').value=c.signal_url||'';
+      $('csRelay').value=c.relay_url||'';
+      $('csTransport').value=c.transport||'tcp';
+      $('csAuth').value=''; // 口令不回显；留空提交=保持不变
+      $('csAuth').placeholder=c.has_auth&&c.has_auth.set?('已设置（'+c.auth_source+'）'):'未设置';
+    }).catch(e=>{ $('csStat').textContent='读取配置失败: '+e; });
+  }
+  function closeConnModal(){ modal.classList.remove('show'); refreshRelayBadge(); }
+  $('relayBadge').onclick=openConnModal;
+  $('csClose').onclick=closeConnModal;
+  modal.onclick=e=>{ if(e.target===modal) closeConnModal(); };
+  function stat(t, bad){ const el=$('csStat'); el.textContent=t; el.style.color=bad?'#ff6b6b':''; }
+  $('csSave').onclick=async()=>{
+    try{
+      const body={ signal_url:$('csSignal').value.trim(), relay_url:$('csRelay').value.trim(), transport:$('csTransport').value };
+      const auth=$('csAuth').value;
+      if(auth!=='') body.auth=auth; // 留空=保持不变
+      const r=await postJSON('/api/remote/config', body);
+      if(r&&r.ok){ stat('已保存。下次开始共享或连接时生效。'); refreshRelayBadge(); }
+      else stat((r&&r.error)||'保存失败', true);
+    }catch(e){ stat('保存失败: '+e, true); }
+  };
+  $('csSelfEnroll').onclick=async()=>{
+    try{
+      const r=await postJSON('/api/remote/enroll', {self:true});
+      if(r&&r.ok){ stat((r.hint||'激活成功。')+' 设备ID: '+(r.device_id||'-')); }
+      else stat(((r&&r.error)||'激活失败')+((r&&r.hint)?('\n'+r.hint):''), true);
+    }catch(e){ stat('激活失败: '+e, true); }
+  };
+  $('csCodeEnroll').onclick=async()=>{
+    const code=$('csEnrollCode').value.trim();
+    if(!code){ stat('请先填写注册码（服务端首次启动日志会打印）', true); return; }
+    try{
+      const r=await postJSON('/api/remote/enroll', {code:code});
+      if(r&&r.ok){ stat((r.hint||'激活成功。')+' 设备ID: '+(r.device_id||'-')); $('csEnrollCode').value=''; }
+      else stat(((r&&r.error)||'激活失败')+((r&&r.hint)?('\n'+r.hint):''), true);
+    }catch(e){ stat('激活失败: '+e, true); }
+  };
+})();
+
+async function loadCapabilities(){
+  try{
+    const c=await api('/api/remote/capabilities');
+    injectSupported = !!c.inject_supported;
+    // 机器码是本机稳定身份：页面一打开就显示，不等"开始共享"。每 4 位分组显示（复制仍连续）。
+    if(c.machine_code){ $('hostMachineCode').value=fmtCode(c.machine_code); }
+    // 键/鼠勾选只在注入可用时才有意义
+    $('hostAllowKB').disabled = !injectSupported;
+    $('hostAllowMouse').disabled = !injectSupported;
+    const b=$('capBadge'), box=$('hostInject');
+    if(injectSupported){
+      // note 非空表示“能用但有前提”（典型：Wayland 会话经 XWayland 注入，
+      // 对原生 Wayland 窗口无效）。这种情况不该报成纯绿，也别报成红。
+      const limited = !!c.inject_note;
+      b.textContent = '键鼠注入: 支持' + (limited ? '（受限）' : '');
+      b.className = 'badge clickable ' + (limited ? 'warnb' : 'good');
+      b.title = (c.inject_note || '操作员的鼠标键盘会直接作用到本机');
+      box.innerHTML = '键鼠注入: <b style="color:var(--ok)">可用</b>'
+        + (limited ? ' —— <span style="color:var(--warn)">'+esc(c.inject_note)+'</span>' : '，操作员的鼠标键盘会直接作用到本机。');
+    }else{
+      const reason = c.inject_reason || '未说明原因';
+      b.textContent = '键鼠注入: 不支持';
+      b.className = 'badge clickable bad';
+      b.title = reason + '\n\n点击跳到下方「受助机」卡片查看详情与解决办法';
+      // 后端给的原因是完整可操作的一句话（含“怎么办”），原样展示，
+      // 不要替换成笼统的「当前平台不支持」——那等于把有用信息丢掉。
+      box.innerHTML = '键鼠注入: <b style="color:var(--err)">不可用</b> —— '+esc(reason);
+      $('viewerHint').innerHTML = '当前环境无法注入键鼠：可看画面、可对话、可传文件，'
+        + '但鼠标键盘不会作用到受助机。<br><span style="color:var(--warn)">'+esc(reason)+'</span>';
+    }
+    // 用后端实际可用的编码器覆盖下拉，避免 UI 承诺后端做不到的能力
+    const sel=$('hostEncoder');
+    if(Array.isArray(c.encoders) && c.encoders.length){
+      const prev=sel.value;
+      sel.innerHTML='';
+      for(const e of c.encoders){
+        const o=document.createElement('option');
+        o.value=String(e.name).toLowerCase();
+        o.textContent = e.name + (e.lossless ? '（无损）' : (e.video ? '（视频）' : '（有损）'))
+          + (e.available ? '' : ' —— 本机不可用');
+        // 不可用的置灰但不移除：用户能看见"有这个能力、但本机不支持"，
+        // 比直接不显示更容易理解（否则会以为软件压根没这功能）。
+        if(e.available===false){ o.disabled=true; o.style.color='var(--muted)'; if(e.reason) o.title=e.reason; }
+        if(String(e.name).toLowerCase()==='deflate') o.selected=true;
+        sel.appendChild(o);
+      }
+      if(prev && [...sel.options].some(o=>o.value===prev && !o.disabled)) sel.value=prev;
+    }
+    // 兜底刷新：后端登记完编码桥会主动推 ready（收到即刷），
+    // 这里再无条件延迟刷一次，覆盖旧后端 / ready 丢消息的情况
+    setTimeout(loadCapabilities, 3500);
+  }catch(e){}
+}
+
+(async function boot(){
+  await refreshRelayBadge();
+  await loadCapabilities();
+})();
+
+/* =====================================================================
+   连接凭据说明：开源版无账户体系，信令 / 中继地址、共享口令、传输方式
+   在页首「信令」徽标 →「连接设置」就地配置（/api/remote/config）；
+   激活走 /api/remote/enroll（共享口令自助激活 或 一次性注册码）。
+   ===================================================================== */
+// 徽标只够放结论，点「键鼠注入」徽标滚到「受助机」卡片看完整原因。
+$('capBadge').onclick=()=>{
+  const t=$('hostInject');
+  t.scrollIntoView({behavior:'smooth', block:'center'});
+  t.style.transition='none'; t.style.outline='1px solid var(--accent)';
+  setTimeout(()=>{ t.style.transition='outline-color .8s'; t.style.outline='1px solid transparent'; }, 900);
+};
+
+/* =====================================================================
+   一、对话（两侧共用）
+   ===================================================================== */
+function chatAppend(listId, from, text, meta, extra){
+  const box=$(listId);
+  const wrap=document.createElement('div');
+  if(from==='sys'){ wrap.className='msg sys'; wrap.textContent=text; box.appendChild(wrap); box.scrollTop=box.scrollHeight; return; }
+
+  const mine = from==='self';
+  wrap.className='msg '+(mine?'mine':'peer');
+
+  const head=document.createElement('div'); head.className='head';
+  const who = extra && extra.label ? extra.label : (mine ? '我' : (from==='host' ? '受助机' : '操作员'));
+  const t=new Date(meta||Date.now());
+  const hh=String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0');
+  const name=document.createElement('span'); name.textContent=who;
+  const time=document.createElement('span'); time.textContent=hh;
+  head.appendChild(name); head.appendChild(time);
+
+  if(extra && extra.toClipboard){
+    const tag=document.createElement('span'); tag.textContent='已写入剪贴板';
+    tag.style.color='var(--warn)'; head.appendChild(tag);
+  }
+  const cp=document.createElement('button'); cp.className='mini'; cp.textContent='复制';
+  cp.onclick=()=>copyWithToast(text);
+  head.appendChild(cp);
+
+  const body=document.createElement('div'); body.className='body'; body.textContent=text;
+  // 长文本折叠，避免一条日志把面板撑爆
+  if(text.length>1200){
+    body.style.maxHeight='140px'; body.style.overflow='hidden';
+    const more=document.createElement('button'); more.className='mini'; more.textContent='展开全部';
+    more.onclick=()=>{ const open=body.style.maxHeight==='none';
+      body.style.maxHeight=open?'140px':'none'; more.textContent=open?'展开全部':'收起'; };
+    wrap.appendChild(head); wrap.appendChild(body); wrap.appendChild(more);
+  } else {
+    wrap.appendChild(head); wrap.appendChild(body);
+  }
+  box.appendChild(wrap); box.scrollTop=box.scrollHeight;
+  // 卡片被折叠时，对方发来的消息在标题上累计「N 条新消息」徽标，展开即清零
+  if(!mine){
+    const card=box.closest('.card');
+    if(card && card.classList.contains('folded')){
+      const n=(parseInt(card.dataset.unread||'0',10)||0)+1;
+      card.dataset.unread=String(n);
+      const badge=card.querySelector('h3 .unread');
+      if(badge){ badge.textContent=n+' 条新消息'; badge.style.display='inline-block'; }
+    }
+  }
+}
+
+// 发送框：Enter 发送，Shift+Enter 换行
+function bindChatBox(textId, sendBtn, doSend){
+  const ta=$(textId);
+  ta.addEventListener('keydown', e=>{
+    if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); doSend(); }
+  });
+  $(sendBtn).onclick=doSend;
+}
+
+/* =====================================================================
+   二、受助机（host）：采集本机屏幕 + 对话
+   ===================================================================== */
+let hostMachineCode='', hostSessionID='', hostWs=null;
+// 操作员（viewer）当前已连通的会话：文件上传令牌必须锚定到“正在接入的那次会话”，
+// 而不是界面上可空的 fMachineCode/fSessionId 输入框——否则手动接入后输入框为空，
+// 上传会以空会话 ID 去中继配对，永远配对不上（表现为“一直正在上传、对方收不到”）。
+let viewerMachineCode='', viewerSessionID='';
+
+function hostTelemetryOn(){
+  $('hostStats').style.display='flex';
+  $('hostLinkQ').style.display='inline-flex';
+}
+function hostTelemetryOff(){
+  $('hostStats').style.display='none';
+  $('hostLinkQ').style.display='none';
+}
+const LEVEL_CN={ quality:'降低画质', scale:'降低分辨率', fps:'降低帧率', quota:'综合降档', none:'保持' };
+
+function hostOpenEvents(machineCode){
+  if(hostWs){ try{ hostWs.close(); }catch(e){} hostWs=null; }
+  const ws=new WebSocket(wsURL('/api/remote/events?machine_code='+encodeURIComponent(machineCode)));
+  hostWs=ws;
+  ws.onopen=()=>chatAppend('hostChat','sys','事件通道已连接，操作员的消息会显示在这里。');
+  ws.onmessage=ev=>{
+    let m; try{ m=JSON.parse(ev.data); }catch(e){ return; }
+    if(m.type==='status'){
+      $('hFps').textContent=m.fps;
+      $('hQ').textContent=m.quality;
+      $('hScale').textContent=m.scale+'×';
+      $('hLat').textContent=m.latency_ms;
+      $('hKbps').textContent=m.kbps;
+      $('hBacklog').textContent=fmtSize(m.backlog||0);
+      $('hEnc').textContent=m.encode_ms;
+      $('hLevel').textContent=LEVEL_CN[m.level]||m.level||'-';
+      $('hCodec').textContent=(m.codec||'-')+(m.hw_enc?' · 硬件':'');
+      // 通道 / 流畅度属于「受助机本端 ↔ 操作员」的连接质量：写到「停止共享」旁的徽标
+      // （showChannel / showSmooth 只操作 hostLinkQ 内的元素，不再污染操作员工具栏）。
+      showChannel(m.channel, m.channel_label, m.channel_reason);
+      showSmooth(m.smooth_score, m.smooth_level, m.smooth_reason);
+      hostTelemetryOn();
+    } else if(m.type==='chat'){
+      chatAppend('hostChat', m.self?'self':'viewer', m.text, m.ts, {toClipboard:m.to_clipboard});
+    } else if(m.type==='error'){
+      setStatus('hostStatus','事件通道: '+m.msg,'err');
+    }
+  };
+  ws.onclose=()=>{ hostTelemetryOff(); hostTelemetryOff(); };
+  ws.onerror=()=>{};
+}
+
+// 共享态按钮 UI：共享中「开始共享」置灰禁用（文字改「共享中…」），
+// 「停止共享」变红色高亮——避免两个按钮看起来一样、感知不到当前状态。
+function setHostSharingUI(on){
+  const start=$('hostStart'), stop=$('hostStop');
+  start.disabled=on;
+  start.textContent=on?'共享中…':'开始共享';
+  stop.disabled=!on;
+  stop.classList.toggle('danger',on);
+}
+// 模块作用域函数默认不上 window；显式暴露便于无头截图验证与控制台调试。
+window.setHostSharingUI=setHostSharingUI;
+
+// 频控倒计时 UI：被服务端 429（候选/公钥交换频控）时禁用「开始共享」并就地显示剩余秒数，
+// 封禁期满后由 pollHostState 的 active=false 分支自动复位。倒计时数字依赖 pollHostState
+// 每 2s 回传的最新 retry_after 刷新（不另起定时器，避免多定时器叠加导致闪烁，fix53）。
+function setRateLimitUI(seconds){
+  const btn=$('hostStart');
+  btn.disabled=true;
+  btn.textContent = seconds>0 ? ('限流中 '+seconds+'s') : '开始共享';
+}
+window.setRateLimitUI=setRateLimitUI;
+
+$('hostStart').onclick=async()=>{
+  const btn=$('hostStart'); btn.disabled=true;
+  // 开源版仅临时会话：连接免费（P2P 打洞优先、打不通中继兜底），不开启任何计费。
+  // 商业版的「长期密码（固定会话）」付费门禁不随开源版分发。
+  setStatus('hostStatus','正在建立会话…（正在检测信令/中继连通性，最长约 45 秒，请勿重复点击）');
+  try{
+    const r=await postJSONTO('/api/remote/share',{
+      width:+$('hostW').value||1280,
+      height:+$('hostH').value||800,
+      encoder:$('hostEncoder').value,
+      allow_keyboard:$('hostAllowKB').checked,
+      allow_mouse:$('hostAllowMouse').checked
+    },60000);
+    if(!r.ok){
+      // 缺凭据：提示去「连接设置」配置共享口令或用注册码激活，而非弹出口令输入框。
+      if(r.need_auth){
+        setStatus('hostStatus','共享失败：本机尚未配置凭据。点页首「信令」徽标打开「连接设置」，填入与 123go-relay 一致的共享口令保存后点「用共享口令激活本机」，或用管理员签发的注册码激活。','err');
+        return;
+      }
+      setStatus('hostStatus','共享失败: '+(r.error||'未知错误'),'err'); return;
+    }
+    hostMachineCode=r.machine_code;
+    hostSessionID=r.session_id;
+    $('hostMachineCode').value=fmtCode(r.machine_code);
+    setHostSessionId(r.session_id);
+    setHostSharingUI(true);
+    hostOpenEvents(r.machine_code);
+    // 若操作员侧选择了固定分辨率，会话建立后即套用（缺省为自适应，无需动作）。
+    if($('hostResMode').value==='fixed'){
+      applyResolution('fixed', +$('hostW').value||0, +$('hostH').value||0);
+    }
+    const hw=r.hardware_accelerated ? '硬件加速采集' : '软件采集（无 GPU 捕获后端）';
+    const allow=(r.inject_supported)
+      ? (($('hostAllowKB').checked?'键盘':'') + ($('hostAllowKB').checked&&$('hostAllowMouse').checked?' + ':'') + ($('hostAllowMouse').checked?'鼠标':'') || '仅观看（键鼠已关）')
+      : '';
+    const inj=r.inject_supported ? '允许操作员操作本机（'+allow+'）' : '本平台不支持键鼠注入（仅可观看与对话）';
+    setStatus('hostStatus','已开始共享 · '+hw+' · '+inj+'。请把机器码 '+fmtCode(r.machine_code)+' 与会话 ID '+dispSid(r.session_id)+' 发给操作员。','ok');
+    if(r.encoder_fallback){
+      // 用户选了视频编码但本机用不了：必须说清楚用了什么、为什么，
+      // 否则他会以为"选了 H.265 却还是 deflate"是 bug。
+      chatAppend('hostChat','sys', r.encoder_fallback);
+      toast('已回退到 '+(r.encoder||'deflate'),'warn');
+    }
+    chatAppend('hostChat','sys','等待操作员接入（机器码 '+fmtCode(r.machine_code)+' / 会话 ID '+dispSid(r.session_id)+'）…');
+    // 异步失败（配对超时/中继断开/操作员断线重连）要能看见，否则只是静默黑屏
+    pollHostState(r.machine_code);
+  }catch(e){
+    if(e && (e.name==='AbortError' || /abort/i.test(String(e)))){
+      setStatus('hostStatus','建立会话超时（60 秒无响应）：多为信令/中继服务器不可达。请看页首「信令」徽标是否正常，检查网络后重试。','err');
+    }else{
+      setStatus('hostStatus','共享失败: '+e,'err');
+    }
+  }finally{
+    // 失败时恢复可点击；成功时保持「共享中…」置灰（由 setHostSharingUI(true) 设置）。
+    btn.disabled=false;
+    if(!hostMachineCode) btn.textContent='开始共享';
+  }
+};
+
+// 受助机状态轮询：把"操作员是否已连上"显式反映到界面，重连断开/恢复都能看出状态。
+// - 致命 error / 会话结束：复位按钮（共享确已不可用）。
+// - viewer_connected=true：明确「操作员已连接」，保持共享中按钮态。
+// - viewer_connected=false（操作员未连/已断开等待重连）：保持共享中按钮态，
+//   但用 warn 状态提示「等待重连」，而不是像旧逻辑那样把瞬态断开当成致命错误复位按钮。
+function pollHostState(machineCode){
+  const timer=setInterval(async()=>{
+    // 只按「本机会话是否仍是它」收尾，不再设固定轮数上限——旧逻辑 180 轮（约 6 分钟）
+    // 会在会话仍在等待操作员/等待重连时提前停掉轮询，界面从此停在旧状态不再更新。
+    // 会话真正的结束由后端 active=false（等待窗口耗尽即撤销会话）或用户点停止驱动。
+    if(hostMachineCode!==machineCode){ clearInterval(timer); return; }
+    try{
+      const s=await api('/api/remote/share/status?machine_code='+encodeURIComponent(machineCode));
+      // 被服务端配对频控（429）：禁用「开始共享」并倒计时，封禁期内反复点击只会把封禁越烧越长。
+      // 后端在封禁到期前持续回传 retry_after>0；到期后错误与封禁标记被清，转入下面的 active=false
+      // 分支自动复位按钮（fix53）。
+      if(s.retry_after>0){
+        setRateLimitUI(s.retry_after);
+        setStatus('hostStatus','共享被服务端限流：'+s.error+'（请勿反复点击，否则封禁时间更长）','err');
+        return; // 保持 2s 轮询，下一轮 retry_after 递减
+      }
+      if(s.error){ setStatus('hostStatus','共享异常: '+s.error,'err'); clearInterval(timer); setHostSharingUI(false); return; }
+      if(!s.active){
+        // 会话已被撤销 / 自然结束（受助端不再在活动表）：关闭事件通道、
+        // 复位「开始共享」按钮，避免一直卡在「共享中…」。
+        if(hostWs){ try{ hostWs.close(); }catch(e2){} hostWs=null; }
+        hostMachineCode=''; hostSessionID='';
+        setStatus('hostStatus','共享已结束。','warn'); clearInterval(timer); setHostSharingUI(false); applySessionModeUI(); return;
+      }
+      if(s.viewer_connected){
+        setStatus('hostStatus','已开始共享 · 操作员已连接。机器码 '+fmtCode(hostMachineCode)+' 会话 ID '+dispSid(hostSessionID)+'。','ok');
+      }else{
+        const tip=s.notice || '操作员尚未连接（或已断开），正在等待重连…';
+        setStatus('hostStatus', tip+'（会话仍在，操作员重连即可自动恢复）','warn');
+      }
+    }catch(e){}
+  }, 2000);
+}
+
+$('hostStop').onclick=async()=>{
+  if(!hostMachineCode) return;
+  const machineCode=hostMachineCode; hostMachineCode=''; hostSessionID='';
+  let stopErr='';
+  try{
+    await postJSON('/api/remote/share/stop',{machine_code:machineCode});
+  }catch(e){
+    // fix23：后端停止请求失败不再吞掉——以前未捕获的异常会让 UI 永远停在「共享中…」
+    stopErr=String(e);
+    console.warn('[host] 停止共享请求失败:', e);
+  }finally{
+    // 无论后端是否确认，本地一律复位 UI——后端偶发卡死不再拖住界面
+    if(hostWs){ try{ hostWs.close(); }catch(e2){} hostWs=null; }
+    setHostSharingUI(false);
+    hostTelemetryOff();
+    applySessionModeUI();
+    if(stopErr){
+      setStatus('hostStatus','停止共享请求失败（'+stopErr+'），本地已强制复位。','err');
+      chatAppend('hostChat','sys','停止共享请求失败，本地已强制复位。');
+    }else{
+      setStatus('hostStatus','已停止共享。','warn');
+      chatAppend('hostChat','sys','已停止共享。');
+    }
+  }
+};
+
+// 输出分辨率：受助机 UI 实时切换（自适应 / 固定）。缺省自适应，跟随操作员窗口大小。
+function applyResolution(mode, w, h){
+  const mc=hostMachineCode ? normCode(hostMachineCode) : '';
+  if(mode==='fixed' && !mc) return toast('请先开始共享再固定分辨率','err');
+  if(!mc){
+    // 未共享：仅记住选择，开始共享后会自动套用（见 hostStart 成功路径）。
+    if(mode==='fixed'){ toast('开始共享后将套用固定分辨率','ok'); }
+    return;
+  }
+  postJSON('/api/remote/resolution',{machine_code:mc, mode, width:w, height:h})
+    .then(r=>{ if(!r || !r.ok) toast('设置输出分辨率失败','err');
+      else toast('输出分辨率：'+(mode==='auto'?'自适应（跟随操作员窗口）':'固定 '+w+'×'+h),'ok'); })
+    .catch(e=>{ console.warn('[host] 设置分辨率失败:', e); });
+}
+$('hostResMode').onchange=()=>{
+  const fixed=$('hostResMode').value==='fixed';
+  $('hostResFixed').style.display=fixed?'inline':'none';
+  $('hostResHint').style.display=fixed?'none':'inline';
+  applyResolution(fixed?'fixed':'auto', +$('hostW').value||0, +$('hostH').value||0);
+};
+$('hostApplyRes').onclick=()=>applyResolution('fixed', +$('hostW').value||0, +$('hostH').value||0);
+
+// 键/鼠勾选：共享进行中改动即时生效（关闭只挡后续事件，已按下的键仍会补发释放）
+for(const id of ['hostAllowKB','hostAllowMouse']){
+  $(id).onchange=async()=>{
+    if(!hostMachineCode) return;   // 未共享时只记状态，开始共享时随请求带上
+    try{
+      await postJSON('/api/remote/input-policy',{
+        machine_code:normCode(hostMachineCode),
+        keyboard:$('hostAllowKB').checked,
+        mouse:$('hostAllowMouse').checked
+      });
+    }catch(e){ console.warn('[host] 切换键鼠开关失败:', e); }
+  };
+}
+
+$('hostCopyPair').onclick=()=>{
+  // 输入框是「每 4 位分组」的显示形态；复制必须还原为连续原码（粘贴即用，不影响配对）。
+  // 会话 ID 取 dataset.real 的真实值，不受展示形态影响。
+  const mc=stripCode($('hostMachineCode').value), sid=hostSessionRealId();
+  if(!mc || !sid) return toast('还没有配对信息','warn');
+  copyWithToast('机器码 '+mc+'\n会话ID '+sid);
+};
+
+/* ---- 会话 ID：开源版仅临时会话（随机生成、用后作废） ----
+   输入框同时承担「展示」与「复制源」两种角色，真实值另存 dataset.real，
+   一切取值（复制/上报）走 hostSessionRealId()。 */
+function hostSessionRealId(){ return ($('hostSessionId').dataset.real||'').trim(); }
+function setHostSessionId(real){ const inp=$('hostSessionId'); inp.dataset.real=real||''; inp.value=real||''; }
+// 供状态栏/聊天等文案使用（保留接口形态，开源版恒显真实值）。
+function dispSid(real){ return real||''; }
+function applySessionModeUI(){ /* 临时会话无模式切换，保留空实现兼容既有调用点 */ }
+
+/* =====================================================================
+   二·五、浏览器编码桥（受助机侧）：WebCodecs 做 H.264 / H.265 / VP9
+   ---------------------------------------------------------------------
+   纯 Go 零 CGO 下没有可用的视频编码器，但本界面就跑在浏览器里，
+   WebCodecs 在多数机器上走硬件编码器。于是把"压缩"这件重活交给页面：
+   Go 把采集到的 RGBA 经本机回环送过来，这边压完再把 chunk 送回去。
+   页面关掉时桥自动断开，受助机会回退到 JPEG/deflate（见后端日志）。
+   ===================================================================== */
+let encWs=null, encReady=false, encoder=null, encCodec='', encHW=false, encTS=0, encFps=20;
+const ENC_CODEC={ h264:'avc1.42001f', h265:'hvc1.1.6.L93.B0', vp9:'vp09.00.10.08' };
+
+function b64FromBytes(u8){
+  let s=''; const CH=0x8000;
+  for(let i=0;i<u8.length;i+=CH) s+=String.fromCharCode.apply(null, u8.subarray(i,i+CH));
+  return btoa(s);
+}
+function encSendJSON(o){ if(encWs && encWs.readyState===1) encWs.send(JSON.stringify(o)); }
+function encSendBinary(key, data){
+  if(!(encWs && encWs.readyState===1)) return;
+  const buf=new Uint8Array(8+data.length);   // [0:4]seq | [4]key | [5:8]保留
+  buf[4]=key?1:0;
+  buf.set(data, 8);
+  encWs.send(buf.buffer);
+}
+async function encProbe(){
+  if(typeof VideoEncoder==='undefined') return [];
+  const out=[];
+  for(const name of ['h264','h265','vp9']){
+    try{
+      const s=await VideoEncoder.isConfigSupported({
+        codec:ENC_CODEC[name], width:1280, height:720, bitrate:2500000, framerate:20 });
+      if(s && s.supported) out.push(name);
+    }catch(e){}
+  }
+  return out;
+}
+async function encOpen(cfg){
+  try{
+    encFps=cfg.fps||20;
+    if(!(encoder && encCodec===cfg.codec)){
+      try{ if(encoder) encoder.close(); }catch(e){}
+      encoder=null;
+      // 先问一次"能不能走硬件"：能走就显式指定，UI 上的"硬件加速"才有依据
+      let hw=false;
+      try{
+        const s=await VideoEncoder.isConfigSupported({
+          codec:ENC_CODEC[cfg.codec], width:cfg.width, height:cfg.height,
+          bitrate:(cfg.kbps||2000)*1000, framerate:encFps,
+          hardwareAcceleration:'prefer-hardware' });
+        hw=!!(s&&s.supported);
+      }catch(e){}
+      encHW=hw; encCodec=cfg.codec;
+      encoder=new VideoEncoder({
+        output:(chunk, meta)=>{
+          // 描述数据（avcC/hvcC）随关键帧的 metadata 给出，**必须早于该 chunk 送达**，
+          // 否则解码端拿不到 SPS/PPS，第一帧起就是花屏。
+          if(meta && meta.decoderConfig && meta.decoderConfig.description){
+            encSendJSON({type:'desc', desc:b64FromBytes(new Uint8Array(meta.decoderConfig.description)),
+                         hardware:encHW});
+          }
+          const out=new Uint8Array(chunk.byteLength);
+          chunk.copyTo(out);
+          encSendBinary(chunk.type==='key', out);
+        },
+        error:e=>encSendJSON({type:'error', msg:String((e&&e.message)||e)})
+      });
+      const c={ codec:ENC_CODEC[cfg.codec], width:cfg.width, height:cfg.height,
+                bitrate:(cfg.kbps||2000)*1000, framerate:encFps, latencyMode:'realtime' };
+      // H.264/HEVC 要显式要"带长度前缀 + 描述数据"的形态，
+      // 否则浏览器可能给 Annex-B 且不带 description，解码端无从下手。
+      if(cfg.codec==='h264') c.avc={format:'avc'};
+      if(cfg.codec==='h265') c.hevc={format:'hvcc'};
+      if(hw) c.hardwareAcceleration='prefer-hardware';
+      encoder.configure(c);
+    }
+    encReady=true;
+    encSendJSON({type:'opened', hardware:encHW});
+  }catch(e){ encSendJSON({type:'error', msg:String((e&&e.message)||e)}); }
+}
+function encCloseEncoder(){ try{ if(encoder) encoder.close(); }catch(e){} encoder=null; encReady=false; }
+function encOnFrame(ab){
+  if(!encoder || !(ab instanceof ArrayBuffer) || ab.byteLength<24) return;
+  const dv=new DataView(ab);
+  const w=dv.getUint32(4), h=dv.getUint32(8), stride=dv.getUint32(12), key=dv.getUint8(16)===1;
+  if(w<=0||h<=0||stride<w*4) return;
+  let px;
+  const raw=new Uint8ClampedArray(ab, 24);
+  if(stride===w*4){ px=raw; }
+  else{
+    // 采集缓冲常有行填充，必须压成紧凑 RGBA 才能喂给 VideoFrame
+    px=new Uint8ClampedArray(w*h*4);
+    for(let y=0;y<h;y++) px.set(raw.subarray(y*stride, y*stride+w*4), y*w*4);
+  }
+  encTS += Math.max(1, Math.round(1000000/encFps));
+  try{
+    const frame=new VideoFrame(px, {format:'RGBA', codedWidth:w, codedHeight:h, timestamp:encTS});
+    encoder.encode(frame, {keyFrame:key});
+    frame.close();
+  }catch(e){
+    encSendJSON({type:'error', msg:'编码失败: '+String((e&&e.message)||e)});
+  }
+}
+function encConnect(){
+  if(encWs && (encWs.readyState===0||encWs.readyState===1)) return;
+  const ws=new WebSocket(wsURL('/api/remote/enc'));
+  ws.binaryType='arraybuffer';
+  encWs=ws;
+  ws.onopen=async()=>{ encSendJSON({type:'hello', codecs:await encProbe()}); };
+  ws.onmessage=ev=>{
+    if(typeof ev.data!=='string'){ encOnFrame(ev.data); return; }
+    let m; try{ m=JSON.parse(ev.data); }catch(e){ return; }
+    if(m.type==='open') encOpen(m);
+    else if(m.type==='close') encCloseEncoder();
+    // 后端登记完编码桥后主动通知：此刻查 capabilities 才能拿到真实的视频编码可用性
+    else if(m.type==='ready') loadCapabilities();
+  };
+  ws.onclose=()=>{ encWs=null; encCloseEncoder(); };
+  ws.onerror=()=>{};
+}
+
+bindChatBox('hostChatText','hostChatSend',()=>{
+  const ta=$('hostChatText'), text=ta.value.trim();
+  if(!text) return;
+  if(!hostWs || hostWs.readyState!==1) return toast('事件通道未连接（需先开始共享）','err');
+  const toClip=$('hostChatClip').checked;
+  hostWs.send(JSON.stringify({type:'chat', text, to_clipboard:toClip}));
+  // 不在本地直接 append：服务端会把消息以 self:true 回显（与操作员端行为一致），
+  // 本地再 append 一遍会导致同一条消息在界面上出现两个气泡。
+  ta.value='';
+});
+
+/* =====================================================================
+   三、操作员（viewer）：二进制帧 + 键鼠回传 + 对话
+   ===================================================================== */
+let viewerWs=null, vCanvas=null, vCtx=null;
+// 离屏全分辨率缓冲：帧先画到这里（脏矩形按整屏坐标落位），再由 blitToView
+// 以"显示分辨率"高质量缩放到可见画布。直接把全尺寸画布交给浏览器 CSS 缩小
+// 在 WebView/WebKit 下会把小字糊掉——这是"适应 78% 看不清字"的直接原因。
+let vBuf=null, vBufCtx=null;
+let vFrames=0, vBytes=0, vWinStart=performance.now(), vTimer=null, vFullW=0, vFullH=0;
+
+const FRAME_MAGIC=0x31, FRAME_HEADER_LEN=24;
+const FMT_JPEG=1, FMT_DEFLATE=2, FMT_H264=3, FMT_H265=4, FMT_VP9=5;
+const FMT_NAME={1:'jpeg',2:'deflate',3:'h264',4:'h265',5:'vp9'};
+
+// ---- 视频解码（WebCodecs）：H.264 / H.265 / VP9 ----
+// 与 JPEG/deflate 的区别：解码器**有状态**，必须先喂描述数据（avcC/hvcC）
+// 再喂 chunk，且每个 chunk 要标明是 key 还是 delta，否则解出来是花屏。
+let vdec=null, vdecFmt=0, vdecName='', vdecDesc=null, vdecSeq=0, vdecErr=0;
+const VDEC_CODEC={ 3:'avc1.42001f', 4:'hvc1.1.6.L93.B0', 5:'vp09.00.10.08' };
+
+function b64ToBytes(b64){
+  if(!b64) return new Uint8Array(0);
+  const bin=atob(b64); const out=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++) out[i]=bin.charCodeAt(i);
+  return out;
+}
+
+function vdecReset(){
+  try{ if(vdec && vdec.state!=='closed') vdec.close(); }catch(e){}
+  vdec=null; vdecFmt=0; vdecDesc=null;
+}
+
+function vdecEnsure(format, name){
+  if(typeof VideoDecoder==='undefined') return false;
+  const codec=VDEC_CODEC[format];
+  if(!codec) return false;
+  if(vdec && vdecFmt===format && vdecName===name) return true;
+  vdecReset();
+  vdecFmt=format; vdecName=name||'';
+  try{
+    vdec=new VideoDecoder({
+      output: frame=>{ try{ drawVideoFrame(frame); }catch(e){} finally{ try{frame.close();}catch(e){} } },
+      error: e=>{
+        // 解码出错最常见的处理就是"重新等一个关键帧"，
+        // 所以这里主动请求一次，不要等用户手动点。
+        vdecErr++;
+        if(vdecErr<=3 && viewerSend({type:'keyframe'})) toast('画面解码异常，已请求关键帧','warn');
+      }
+    });
+    vdec.configure({ codec, description: vdecDesc||undefined, optimizeForLatency:true });
+    return true;
+  }catch(e){ vdecReset(); return false; }
+}
+
+function drawVideoFrame(frame){
+  if(!vCtx) return;
+  // 视频帧直接画到显示分辨率的可见画布（解码器输出已是合适尺寸），
+  // 用平滑插值保证缩小时清晰。
+  vCtx.imageSmoothingEnabled=true;
+  vCtx.imageSmoothingQuality='high';
+  vCtx.drawImage(frame, 0, 0, vCanvas.width, vCanvas.height);
+  vFrames++; vBytes += 4096;   // 视频帧大小不体现在 chunk 上，按经验值计入码率趋势
+}
+
+function vdecDecode(kind, payload){
+  if(!vdecEnsure(vdecFmt, vdecName)) return false;
+  if(vdec.state!=='configured') return false;
+  try{
+    const chunk=new EncodedVideoChunk({
+      type: kind===0 ? 'key' : 'delta',
+      timestamp: (vdecSeq++)*33333,   // 约 30fps 的时间戳递增，解码器只要求单调递增
+      data: payload
+    });
+    vdec.decode(chunk);
+    vdecErr=0;
+    return true;
+  }catch(e){ return false; }
+}
+
+// 收到受助机的编码描述（avcC / hvcC）：必须在第一个视频帧之前配置好解码器。
+function onCodecDesc(m){
+  vdecFmt=+m.format||0; vdecName=m.name||'';
+  vdecDesc=b64ToBytes(m.desc_b64);
+  $('vCodec').textContent=FMT_NAME[vdecFmt]||('-');
+  if(vdecFmt && typeof VideoDecoder==='undefined'){
+    setStatus('viewerStatus','当前浏览器不支持 WebCodecs，无法解码 '+FMT_NAME[vdecFmt]
+      +'；请在受助机改用 deflate 或 jpeg。','err');
+    return;
+  }
+  if(vdecFmt) vdecEnsure(vdecFmt, vdecName);
+}
+
+// ---- 通道 / 流畅度 ----
+// 这两个指标来自「受助机」自身的采集/编码/发送遥测（/api/remote/events 的 status 帧），
+// 描述的是「本机 ↔ 对端」这条链路的画面与网络质量，因此只显示在受助机面板
+// 「停止共享」旁（#hChanBadge / #hSmoothBadge）。绝不再混进操作员工具栏——
+// 否则本机受助机的数据会显示在本机操作员工具栏上，与操作员实际接入的会话无关、含义模糊。
+const LEVEL_CLS={ '流畅':'good', '良好':'good', '一般':'warnb', '卡顿':'bad' };
+function showChannel(kind, label, reason){
+  const b=$('hChanBadge'); if(!b) return;
+  if(!kind){ b.textContent='通道: 未连接'; b.className='badge'; b.title=''; return; }
+  b.textContent='通道: '+(label||kind);
+  b.className='badge '+(kind==='p2p'?'good':'warnb');
+  b.title=(reason||'')+'\n\nP2P 直连：数据不经过服务器，延迟最低。\n'
+    +'服务器中继：打洞不通时的兜底，画面质量会自动降档以保证可用。';
+}
+function showSmooth(score, level, reason){
+  const b=$('hSmoothBadge'); if(!b) return;
+  if(!level){ b.textContent='流畅度: -'; b.className='badge'; b.title=''; return; }
+  b.textContent='流畅度: '+level+'（'+score+'）';
+  b.className='badge '+(LEVEL_CLS[level]||'warnb');
+  b.title=reason||'';
+}
+// 操作员侧只反映「自己这条接收链路」的通道类型：写进 #viewerStats 的「通道」格，
+// 不复用受助机的徽标（两者是不同的会话，绝不能互相覆盖）。
+function showViewerChan(kind, label){
+  const el=$('vChan'); if(!el) return;
+  el.textContent=kind?(label||kind):'-';
+}
+
+// PS/2 set-1 扫描码：用扫描码而非虚拟键码，可绕开受助机键盘布局差异
+const SCAN={
+  KeyA:0x1e,KeyB:0x30,KeyC:0x2e,KeyD:0x20,KeyE:0x12,KeyF:0x21,KeyG:0x22,KeyH:0x23,KeyI:0x17,
+  KeyJ:0x24,KeyK:0x25,KeyL:0x26,KeyM:0x32,KeyN:0x31,KeyO:0x18,KeyP:0x19,KeyQ:0x10,KeyR:0x13,
+  KeyS:0x1f,KeyT:0x14,KeyU:0x16,KeyV:0x2f,KeyW:0x11,KeyX:0x2d,KeyY:0x15,KeyZ:0x2c,
+  Digit1:0x02,Digit2:0x03,Digit3:0x04,Digit4:0x05,Digit5:0x06,Digit6:0x07,Digit7:0x08,
+  Digit8:0x09,Digit9:0x0a,Digit0:0x0b,
+  Enter:0x1c,Space:0x39,Backspace:0x0e,Tab:0x0f,Escape:0x01,Delete:0x53,
+  ArrowLeft:0x4b,ArrowRight:0x4d,ArrowUp:0x48,ArrowDown:0x50,
+  Home:0x47,End:0x4f,PageUp:0x49,PageDown:0x51,Insert:0x52,
+  Minus:0x0c,Equal:0x0d,BracketLeft:0x1a,BracketRight:0x1b,Backslash:0x2b,
+  Semicolon:0x27,Quote:0x28,Backquote:0x29,Comma:0x33,Period:0x34,Slash:0x35,
+  ShiftLeft:0x2a,ShiftRight:0x36,ControlLeft:0x1d,ControlRight:0x1d,
+  AltLeft:0x38,AltRight:0x38,MetaLeft:0x5b,MetaRight:0x5c,
+  F1:0x3b,F2:0x3c,F3:0x3d,F4:0x3e,F5:0x3f,F6:0x40,
+  F7:0x41,F8:0x42,F9:0x43,F10:0x44,F11:0x57,F12:0x58
+};
+
+function viewerSend(obj){
+  if(viewerWs && viewerWs.readyState===1){ viewerWs.send(JSON.stringify(obj)); return true; }
+  return false;
+}
+// 向受助机上报操作员画布显示尺寸（CSS 像素），供其“自适应”缩放输出分辨率。
+// 受助机缺省以自身原生分辨率为基准、把本端物理显示能力当软上限（屏幕自适应匹配操作员显示）；受助机在 UI 里固定分辨率时会忽略。
+let lastResizeRpt=0;
+function sendViewerSize(){
+  const stage=$('viewerStage'); if(!stage || !stage.clientWidth || !stage.clientHeight) return;
+  const now=performance.now();
+  if(now-lastResizeRpt<300) return; // 节流，避免 resize 风暴把链路打满
+  lastResizeRpt=now;
+  // 上报操作员画布的物理像素（CSS × devicePixelRatio），让受控端以自身原生分辨率
+  // 为基准、把本端物理显示能力当作“软上限”：高分屏/Retina 不再被 CSS 像素砍糊，
+  // 受控端屏幕才是清晰度的锚点（见 host.go targetSize / SendResize）。
+  const dpr=window.devicePixelRatio||1;
+  viewerSend({type:'resize', w:Math.round(stage.clientWidth*dpr), h:Math.round(stage.clientHeight*dpr)});
+}
+// wsURL 按当前页面协议选择 ws:// 或 wss://：页面经 HTTPS 提供时（如经反向代理/控制台访问），
+// 硬编码 ws:// 会被浏览器当作混合内容拦截，导致屏幕与对话通道根本连不上。
+// FileSender 早已用等价写法，这里把其余三处（事件通道/编码器桥/操作员通道）一并统一。
+function wsURL(p){
+  return (location.protocol==='https:'?'wss://':'ws://')+location.host+p;
+}
+// normCode 归一化机器码/会话 ID：去空白、转大写、去掉可能误带的 MC-/RD- 前缀，兼容旧格式与截图识别。
+function normCode(s){
+  s=(s||'').trim().toUpperCase();
+  s=s.replace(/^MC-/,'').replace(/^RD-/,'');
+  return s.replace(/\s+/g,'');
+}
+// fmtCode 机器码显示格式化：每 4 位插一个空格，便于朗读与人工核对。
+// **仅用于显示**：机器码是计费终端标识与配对凭据，凡取值（复制/上报/连接）
+// 一律先经 stripCode 还原为连续串，保证「看着分了组、复制仍是原码」。
+function fmtCode(s){ return (s||'').replace(/\s+/g,'').replace(/(.{4})/g,'$1 ').trim(); }
+// stripCode fmtCode 的逆操作：去掉显示分组空格（也顺带容忍用户手输时的任意空白）。
+function stripCode(s){ return (s||'').replace(/\s+/g,''); }
+
+// ---- 窗口标题：操作员连上受控端后，把机器码写进独立窗口原生标题栏 ----
+// 同时改 document.title（浏览器模式生效）并 POST /api/window/title（独立窗口改真标题栏，
+// 多个窗口各控一台机器时一眼分清谁是谁）。断开/会话结束时传空码还原默认标题。
+// 501（浏览器兜底/未注入）静默忽略——document.title 已覆盖该场景。
+function applyWinTitle(code){
+  const t = code ? ('123go 远程协助 · '+fmtCode(code)) : '123go 远程协助';
+  document.title=t;
+  if(STANDALONE && WIN_ID){
+    api('/api/window/title',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({id:Number(WIN_ID),title:t})}).catch(()=>{});
+  }
+}
+
+function viewerResetCanvas(){
+  vCanvas.style.display='none';
+  $('viewerEmpty').style.display='block';
+  $('viewerEmpty').textContent='连接后在此显示受助机屏幕';
+  $('viewerStats').style.display='none';
+}
+
+// viewerFatal：本端 viewer 是否已进入「致命错误（如机器码/会话不匹配）」终态。
+// 一旦置真，随后的 WebSocket 关闭（onclose）不得再用「已断开」覆盖错误提示——
+// 否则用户只看到笼统的「已断开」、且全屏下连「已断开」都看不到（连接面板被隐藏）。
+// 致命错误横幅（fatalBanner）是 fixed 置顶元素，全屏/独立窗口下同样可见。
+let viewerFatal = false;
+function showFatalBanner(msg){
+  const b=$('fatalBanner'), t=$('fatalText');
+  if(!b) return;
+  if(msg) t.textContent=msg;
+  b.style.display='flex';
+}
+function hideFatalBanner(){ const b=$('fatalBanner'); if(b) b.style.display='none'; }
+// 致命错误横幅的关闭按钮：仅收起横幅，保留 viewerFatal 终态（状态栏仍显示错误，
+// 避免误导为「已恢复」）；独立窗口下提示用户以正确的机器码/会话 ID 重新打开。
+const fatalCloseEl=$('fatalClose');
+if(fatalCloseEl){ fatalCloseEl.onclick=()=>{
+  hideFatalBanner();
+  if(STANDALONE){ const hh=document.getElementById('viewerHint'); if(hh) hh.textContent='连接失败：请关闭本窗口，并以正确的机器码与会话 ID 重新打开。'; }
+}; }
+
+function viewerConnect(machineCode, sessionId){
+  machineCode=normCode(machineCode);
+  sessionId=normCode(sessionId);
+  // 重新发起连接：清除上一次的致命错误态与横幅，避免旧提示残留遮挡新连接。
+  viewerFatal=false; hideFatalBanner();
+  // 双保险（正常路径已在 viewerJoin onclick 提示并聚焦）：直接调到这里说明缺码。
+  if(!machineCode || !sessionId){
+    setStatus('viewerStatus','请先输入受助机的机器码与会话 ID','warn');
+    (!machineCode ? $('viewerMachineCode') : $('viewerSessionId')).focus();
+    return;
+  }
+  if(viewerWs) return;
+  // 记录当前已连通的会话，供文件上传锚定令牌（见下方 fSender 的 sessionFn）。
+  viewerMachineCode=machineCode; viewerSessionID=sessionId;
+  const ws=new WebSocket(wsURL('/api/remote/viewer?machine_code='+encodeURIComponent(machineCode)+'&session_id='+encodeURIComponent(sessionId)));
+  ws.binaryType='arraybuffer';
+  viewerWs=ws;
+  setStatus('viewerStatus','正在配对（最长 20 秒）…');
+  $('viewerJoin').disabled=true;
+
+  boundKeydown = e=>{ viewerKey(e,true); };
+  boundKeyup   = e=>{ viewerKey(e,false); };
+  window.addEventListener('keydown', boundKeydown);
+  window.addEventListener('keyup', boundKeyup);
+  // 卡键急救：失焦（切到别的窗口/应用）或焦点进入输入框时，补发受助机上所有按下中
+  // 的键的释放——否则操作员在画面上按住的修饰键（Ctrl/Shift/Win）其 keyup 会被输入框
+  // 吞掉，受助机本机键盘就会“卡死”（快捷键常驻，敲什么都像快捷键）。
+  window.addEventListener('blur', releaseHostKeys);
+  document.addEventListener('focusin', e=>{
+    const t=e.target;
+    if(t && (t.tagName==='INPUT' || t.tagName==='TEXTAREA')) releaseHostKeys();
+  });
+
+  ws.onopen=()=>{ setStatus('viewerStatus','已连接本机，正在等待受助机画面…'); };
+  ws.onerror=()=>{ setStatus('viewerStatus','连接失败：请确认受助机已开始共享、会话码一致','err'); };
+  ws.onclose=()=>{
+    stopViewerStats();
+    releaseHostKeys(); // 断开前补发释放，避免受助机残留按下中的键
+    window.removeEventListener('keydown', boundKeydown);
+    window.removeEventListener('keyup', boundKeyup);
+    viewerWs=null;
+    viewerMachineCode=''; viewerSessionID=''; // 断开即失效，避免残留旧会话令牌
+    // 断开：还原标题并恢复机器码/会话ID 输入框（供重连）
+    document.body.classList.remove('vconn');
+    applyWinTitle('');
+    $('viewerJoin').disabled=false; $('viewerLeave').disabled=true; $('viewerKeyframe').disabled=true;
+    viewerResetCanvas();
+    hideReconBanner();
+    if(viewerFatal){
+      // 致命错误（如机器码/会话不匹配）已通过常驻横幅展示，切勿用「已断开」覆盖——
+      // 否则用户只看到笼统的「已断开」，且全屏下连「已断开」都看不到（连接面板被隐藏）。
+      chatAppend('viewerChat','sys','连接已关闭。');
+      return;
+    }
+    chatAppend('viewerChat','sys','会话已断开。');
+    setStatus('viewerStatus','已断开。','warn');
+  };
+  ws.onmessage=onViewerMessage;
+}
+$('viewerJoin').onclick=()=>{
+  // 缺码不再静默：提示用户输入并聚焦空的那个输入框（机器码/会话 ID 缺一不可）。
+  const mc=normCode($('viewerMachineCode').value), sid=normCode($('viewerSessionId').value);
+  if(!mc || !sid){
+    setStatus('viewerStatus', !mc && !sid ? '请先输入受助机的机器码与会话 ID（在受助机的「远程协助」页可查看）。'
+      : (!mc ? '请先输入机器码。' : '请先输入会话 ID。'), 'warn');
+    (!mc ? $('viewerMachineCode') : $('viewerSessionId')).focus();
+    return;
+  }
+  // 「独立窗口」选项：勾选时点「连接」在独立窗口里打开并自动接入（避免
+  // 「独立窗口」按钮与「连接」按钮语义打架——用户不知道该点哪个）。
+  // 主窗口不重复建连：一个会话只容一个操作员，独立窗口才是接管方。
+  if(!STANDALONE && $('optStandalone') && $('optStandalone').checked){
+    openStandaloneWin();
+    return;
+  }
+  // 操作员（接入方）免费：远程协助只向受助机（host）收费，操作员侧不校验权益，直接接入。
+  viewerConnect($('viewerMachineCode').value, $('viewerSessionId').value);
+};
+
+async function onViewerMessage(ev){
+  if(typeof ev.data !== 'string'){ onScreenFrame(ev.data); return; }
+  let m; try{ m=JSON.parse(ev.data); }catch(e){ return; }
+  switch(m.type){
+    case 'ready':
+      $('viewerLeave').disabled=false; $('viewerKeyframe').disabled=false;
+      $('viewerEmpty').style.display='none';
+      vCanvas.style.display='block';
+      $('viewerStats').style.display='flex';
+      hideReconBanner(); // 已重新连通，收起重连横幅
+      hideFatalBanner(); viewerFatal=false; // 致命错误已随连接成功解除
+      // 已连通：受控端机器码收进窗口标题栏，页面里不再显示（独立窗口）
+      document.body.classList.add('vconn');
+      applyWinTitle(viewerMachineCode);
+      showViewerChan(m.channel, m.channel_label);
+      // 受助机侧的环境决定能否注入（如它是 Wayland 会话就不行），
+      // 所以这里以受助机上报的能力为准，而不是操作员本机的探测结果。
+      $('vInject').textContent = m.inject_supported
+        ? (m.inject_note ? '受限' : '可用') : '不支持';
+      $('vInject').title = m.inject_note || m.inject_reason || '';
+      setStatus('viewerStatus','已配对，画面推送中。'
+        + (m.inject_supported ? '' : '（受助机不支持键鼠注入）'),'ok');
+      if(m.inject_reason){
+        chatAppend('viewerChat','sys','受助机键鼠注入不可用：'+m.inject_reason);
+      }
+      chatAppend('viewerChat','sys','已接入受助机，可在下方对话发送命令。');
+      startViewerStats();
+      break;
+    case 'codec':
+      onCodecDesc(m);
+      break;
+    case 'channel':
+      showViewerChan(m.kind, m.label);
+      // 收到通道变更说明链路已恢复/切换完成，收起重连横幅。
+      hideReconBanner();
+      if(m.kind==='p2p') toast('已切换到 P2P 直连（数据不再经过服务器）','ok');
+      break;
+    case 'reconnecting':
+      // 受控端失联（读超时/链路死亡）或手动触发，本地正在重连：
+      // 明确告知操作员并弹出醒目横幅，避免对着一帧死画面误以为一切正常。
+      setStatus('viewerStatus',(m.msg||'与受控端失去联系，正在自动重连…')+'（约 2 分钟内未恢复将提示断开）','warn');
+      chatAppend('viewerChat','sys',m.msg||'与受控端失去联系，正在自动重连…');
+      showReconBanner(m.msg||'正在重新连接…');
+      break;
+    case 'progress':
+      // 连接过程的阶段进度（配对/密钥交换/中继/打洞）：实时反映当前卡在哪一步，
+      // 避免操作员对着一句静态「正在配对」干等 60 秒不知道发生了什么。
+      if(m.msg) setStatus('viewerStatus', m.msg);
+      break;
+    case 'chat':
+      chatAppend('viewerChat', m.self?'self':'host', m.text, m.ts, {toClipboard:m.to_clipboard});
+      break;
+    case 'error':
+      // 致命错误（配对失败 / 机器码会话不匹配 / 缺凭据等）：连接已无法建立，本端进入终态。
+      // 必须显式弹出常驻横幅，且标记 viewerFatal 阻止 onclose 用「已断开」覆盖——
+      // 否则全屏/独立窗口下用户根本看不到任何提示（连接面板被隐藏、onclose 又抹掉错误）。
+      viewerFatal=true;
+      {
+        const raw=(m.msg||'');
+        // 机器码/会话不匹配是「用户填错码」，给出专门的核对提示而非笼统错误。
+        const isMismatch = raw.includes('机器码') && raw.includes('会话') && raw.includes('不匹配');
+        let fatalMsg;
+        if(m.need_auth){
+          fatalMsg='连接失败：本机尚未配置凭据。点页首「信令」徽标打开「连接设置」，配置共享口令并激活本机，或用管理员签发的注册码激活。';
+        } else if(isMismatch){
+          fatalMsg='机器码和会话不匹配：请核对受助机「远程协助」页显示的机器码与会话 ID 是否一致后重试';
+        } else {
+          fatalMsg='连接失败：'+(raw||'未知错误');
+        }
+        setStatus('viewerStatus', fatalMsg, 'err');
+        showFatalBanner(fatalMsg);
+        chatAppend('viewerChat','sys', fatalMsg);
+      }
+      $('viewerLeave').disabled=true;
+      break;
+    case 'ended':
+      // 会话已结束（受助机停止共享 / 连接断开 / 机器码会话不匹配）：给出明确状态，不再"无状态"。
+      stopViewerStats();
+      releaseHostKeys(); // 结束前补发释放，避免受助机残留按下中的键
+      hideReconBanner();
+      {
+        const reason=(m.reason||'会话已结束');
+        const isMismatch = reason.includes('机器码') && reason.includes('会话') && reason.includes('不匹配');
+        if(viewerFatal){
+          // 已有致命错误横幅（如机器码不匹配）时，不要被「会话已结束」覆盖——
+          // 此刻 reason 往往是「受控机已停止共享或连接已断开」之类笼统文案，会掩盖真因。
+        } else if(isMismatch){
+          // 连接中判定不匹配（极少见的中途失效）：同样弹出常驻横幅，全屏/独立窗口下可见。
+          viewerFatal=true;
+          const fatalMsg='机器码和会话不匹配：连接已断开，请核对受助机显示的机器码与会话 ID 后重新连接';
+          setStatus('viewerStatus', fatalMsg, 'err');
+          showFatalBanner(fatalMsg);
+          chatAppend('viewerChat','sys', fatalMsg);
+        } else {
+          setStatus('viewerStatus', reason, 'err');
+          chatAppend('viewerChat','sys', reason);
+        }
+      }
+      viewerWs=null;
+      document.body.classList.remove('vconn');
+      applyWinTitle(''); // 会话结束：标题还原（随后独立窗口直接关闭）
+      $('viewerJoin').disabled=false; $('viewerLeave').disabled=true; $('viewerKeyframe').disabled=true;
+      // 独立窗口：受控端已停止，空界面无意义，直接关窗（由脚本打开，可关闭）。
+      // 但若已是致命错误（如不匹配）横幅态，留给用户读取提示后再手动关闭。
+      if(STANDALONE && !viewerFatal){ try{ window.close(); }catch(e){} }
+      break;
+  }
+}
+
+/* ---- 二进制屏幕帧解析 ----
+   [0] magic 0x31 | [1] format | [2:4] flags | [4:8] seq
+   [8:10] x | [10:12] y | [12:14] w | [14:16] h | [16:18] fullW | [18:20] fullH
+   [20:24] dataLen | [24:] payload                                        */
+function onScreenFrame(buf){
+  if(!(buf instanceof ArrayBuffer) || buf.byteLength < FRAME_HEADER_LEN) return;
+  const dv=new DataView(buf);
+  if(dv.getUint8(0)!==FRAME_MAGIC) return;
+  const format=dv.getUint8(1);
+  const kind=dv.getUint8(2);          // 0=关键帧 1=增量（视频解码必需）
+  const x=dv.getUint16(8), y=dv.getUint16(10);
+  const w=dv.getUint16(12), h=dv.getUint16(14);
+  const fullW=dv.getUint16(16), fullH=dv.getUint16(18);
+  const dataLen=dv.getUint32(20);
+  if(FRAME_HEADER_LEN+dataLen > buf.byteLength) return;
+  const payload=new Uint8Array(buf, FRAME_HEADER_LEN, dataLen);
+
+  vFrames++; vBytes += buf.byteLength;
+
+  if(fullW>0 && fullH>0 && (vFullW!==fullW || vFullH!==fullH)){
+    // 离屏缓冲按整屏尺寸建立，脏矩形直接按整屏坐标落位，无需换算。
+    // 可见画布按显示分辨率建立（见 fitCanvas），帧经 blitToView 高质量缩放。
+    vFullW=fullW; vFullH=fullH;
+    $('vSize').textContent=fullW+'×'+fullH;
+    vBuf=document.createElement('canvas'); vBuf.width=fullW; vBuf.height=fullH;
+    vBufCtx=vBuf.getContext('2d');
+    fitCanvas();
+    sendViewerSize(); // 首帧/尺寸变化时把操作员画布尺寸告知受助机，触发自适应缩放
+  }
+  if(!vCtx || !vBufCtx) return;
+
+  if(format===FMT_H264||format===FMT_H265||format===FMT_VP9){
+    if(vdecFmt!==format && vdecFmt!==0){ vdecReset(); }
+    vdecFmt=format;
+    if(!vdecDecode(kind, payload)){
+      // 解码器还没拿到描述（或浏览器不支持）：退回请求关键帧，别干等着
+      if(vdecErr===0) viewerSend({type:'keyframe'});
+    }
+    return;
+  }
+  if(format===FMT_JPEG) drawJPEG(payload, x, y, w, h);
+  else if(format===FMT_DEFLATE) drawDeflate(payload, x, y, w, h);
+}
+
+function drawJPEG(payload, x, y, w, h){
+  const blob=new Blob([payload],{type:'image/jpeg'});
+  createImageBitmap(blob).then(bmp=>{
+    if(!vBufCtx) return;
+    // 先画到全分辨率离屏缓冲（放大用最近邻保文字锐利），
+    // 再由 blitToView 高质量缩到显示分辨率——缩小时文字也清晰。
+    vBufCtx.imageSmoothingEnabled=(bmp.width>=w && bmp.height>=h);
+    if(!vBufCtx.imageSmoothingEnabled) vBufCtx.imageSmoothingQuality='low';
+    vBufCtx.drawImage(bmp, x, y, w, h);
+    vBufCtx.imageSmoothingEnabled=true;
+    blitToView();
+    if(bmp.close) bmp.close();
+  }).catch(()=>{});
+}
+
+async function inflateRaw(payload){
+  if(typeof DecompressionStream==='undefined') throw new Error('浏览器不支持 DecompressionStream');
+  const stream=new Blob([payload]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+// 编码端按 scale 整数除得到输出尺寸，这里反推 scale（1..8），避免协议传 scale
+function guessScale(nPixels, w, h){
+  for(let s=1;s<=8;s++){
+    const dw=Math.max(1,Math.floor(w/s)), dh=Math.max(1,Math.floor(h/s));
+    if(dw*dh===nPixels) return {dw,dh};
+  }
+  return null;
+}
+
+async function drawDeflate(payload, x, y, w, h){
+  try{
+    const px=await inflateRaw(payload);
+    if(px.length%4) return;
+    const n=px.length/4;
+    const dim=guessScale(n,w,h);
+    if(!dim) return;
+    if(!vBufCtx) return;
+    const img=new ImageData(new Uint8ClampedArray(px.buffer, px.byteOffset, px.length), dim.dw, dim.dh);
+    if(dim.dw===w && dim.dh===h){ vBufCtx.putImageData(img, x, y); }
+    else{
+      const bmp=await createImageBitmap(img);
+      // 降采样帧放大回原尺寸：用最近邻而不是双线性。
+      // 双线性会把文字边缘抹糊，最近邻放大是块状但边缘锐利，可读性更好。
+      vBufCtx.imageSmoothingEnabled=false;
+      vBufCtx.imageSmoothingQuality='low';
+      vBufCtx.drawImage(bmp, x, y, w, h);
+      vBufCtx.imageSmoothingEnabled=true;
+      if(bmp.close) bmp.close();
+    }
+    // 全分辨率缓冲画好后再高质量缩到显示分辨率（缩小时字也清晰）。
+    blitToView();
+  }catch(e){}
+}
+
+/* ---- 指标（本地实测，不回传后端） ---- */
+function startViewerStats(){
+  vFrames=0; vBytes=0; vWinStart=performance.now();
+  clearInterval(vTimer);
+  vTimer=setInterval(()=>{
+    const dt=(performance.now()-vWinStart)/1000;
+    if(dt<=0) return;
+    $('vFps').textContent=(vFrames/dt).toFixed(1);
+    $('vKbps').textContent=Math.round(vBytes*8/dt/1000);
+    vFrames=0; vBytes=0; vWinStart=performance.now();
+  }, 1000);
+}
+function stopViewerStats(){ clearInterval(vTimer); vTimer=null; }
+
+/* ---- 键鼠回传 ----
+   输入走独立的小消息，不排队等画面，所以即使画面降档操作手感也不受影响。 */
+function canvasPos(e){
+  const r=vCanvas.getBoundingClientRect();
+  // 用整屏逻辑分辨率换算坐标（与画布物理像素数无关），保证高分屏/缩放后点击仍准。
+  return {
+    x: Math.max(0, Math.min(vFullW, Math.round((e.clientX-r.left)/r.width *vFullW))),
+    y: Math.max(0, Math.min(vFullH, Math.round((e.clientY-r.top) /r.height*vFullH)))
+  };
+}
+function buttonCode(b){ return b===0?1 : (b===1?3 : 2); } // 1=左 2=右 3=中
+
+let lastMove=0;
+function viewerInitMouse(){
+  vCanvas.oncontextmenu=e=>e.preventDefault();
+  vCanvas.addEventListener('mousemove', e=>{
+    const now=performance.now();
+    if(now-lastMove<16) return;   // 约 60Hz 上限，避免鼠标事件把链路打满
+    lastMove=now;
+    const p=canvasPos(e);
+    viewerSend({type:'input', kind:0, x:p.x, y:p.y});
+  });
+  vCanvas.addEventListener('mousedown', e=>{
+    e.preventDefault(); vCanvas.focus();
+    const p=canvasPos(e);
+    viewerSend({type:'input', kind:1, x:p.x, y:p.y, buttons:buttonCode(e.button)});
+  });
+  vCanvas.addEventListener('mouseup', e=>{
+    const p=canvasPos(e);
+    viewerSend({type:'input', kind:2, x:p.x, y:p.y, buttons:buttonCode(e.button)});
+  });
+  vCanvas.addEventListener('wheel', e=>{
+    e.preventDefault();
+    const p=canvasPos(e);
+    const dir=e.deltaY<0?-1:1;
+    const mag=Math.min(3, Math.max(1, Math.round(Math.abs(e.deltaY)/50)||1));
+    // Key 为 uint32，负增量按二进制补码传（后端按 int32 解读）
+    viewerSend({type:'input', kind:3, x:p.x, y:p.y, key:((dir*mag)>>>0)});
+  }, {passive:false});
+}
+
+let boundKeydown=null, boundKeyup=null;
+function viewerKey(e, down){
+  if(!viewerWs || viewerWs.readyState!==1) return;
+  // 对话输入框里打字不要劫持到受助机
+  const tag=(e.target && e.target.tagName) || '';
+  if(tag==='TEXTAREA' || tag==='INPUT') return;
+  const sc=SCAN[e.code];
+  if(sc===undefined) return;
+  e.preventDefault();
+  viewerSend({type:'input', kind:4, key:sc, down:down});
+}
+
+// releaseHostKeys 卡键急救：向受助机补发“释放所有按下中的键/鼠标键”（InputReleaseAll）。
+// 仅在已连接时发送；受助机侧 ReleaseAll 对未记录按下状态的键是空操作，反复调用安全。
+function releaseHostKeys(){
+  if(!viewerWs || viewerWs.readyState!==1) return;
+  viewerSend({type:'input', kind:5});
+}
+
+$('viewerLeave').onclick=()=>{ releaseHostKeys(); if(viewerWs){ try{ viewerWs.close(); }catch(e){} } };
+$('viewerKeyframe').onclick=()=>{
+  if(viewerSend({type:'keyframe'})) toast('已请求整屏关键帧','ok');
+  else toast('未连接','err');
+};
+
+bindChatBox('viewerChatText','viewerChatSend',()=>{
+  const ta=$('viewerChatText'), text=ta.value.trim();
+  if(!text) return;
+  if(!viewerSend({type:'chat', text, to_clipboard:$('viewerChatClip').checked}))
+    return toast('未连接受助机','err');
+  ta.value='';
+});
+
+// 画布初始化（尺寸由首帧决定）
+vCanvas=$('viewerCanvas');
+vCtx=vCanvas.getContext('2d');
+viewerInitMouse();
+
+// 操作员窗口尺寸变化时持续上报画布尺寸，受助机据此自适应缩放输出分辨率。
+if(window.ResizeObserver){
+  new ResizeObserver(sendViewerSize).observe($('viewerStage'));
+}
+
+/* ---- 画面缩放：CSS 尺寸由我们算，内部分辨率保持受助机原始尺寸 ----
+   为什么不直接用 canvas 的 CSS max-width：那样只有"适应容器"一种模式，
+   看不清小字时没法放大。这里提供 适应窗口 / 手动缩放 两种模式，
+   'fit' 用 contain 算法保证整屏可见，手动模式按百分比放大并可滚动查看。 */
+let zoomMode='fit', zoomPct=100;
+// 把离屏全分辨率缓冲高质量缩放到可见画布（显示分辨率）。
+// 这一步是"看不清字"的根治：可见画布的像素密度跟随显示面积与 DPR，
+// 小字在显示分辨率下保持锐利，不再被浏览器对全尺寸画布的 CSS 缩小糊掉。
+function blitToView(){
+  if(!vCtx || !vBufCtx || !vBuf || !vFullW || !vFullH) return;
+  vCtx.imageSmoothingEnabled=true;
+  vCtx.imageSmoothingQuality='high';
+  vCtx.clearRect(0,0,vCanvas.width,vCanvas.height);
+  vCtx.drawImage(vBuf, 0,0, vCanvas.width, vCanvas.height);
+}
+function fitCanvas(){
+  if(!vFullW || !vFullH) return;
+  const stage=$('viewerStage');
+  const sw=stage.clientWidth, sh=stage.clientHeight;
+  if(sw<=0||sh<=0) return;
+  let cssW,cssH;
+  if(zoomMode==='fit'){
+    const s=Math.min(sw/vFullW, sh/vFullH);
+    cssW=vFullW*s; cssH=vFullH*s;
+    zoomPct=Math.round(s*100);
+  }else{
+    cssW=vFullW*zoomPct/100; cssH=vFullH*zoomPct/100;
+  }
+  // 可见画布的"物理像素"跟随显示面积与设备像素比：高分屏/放大区域字更锐利。
+  const dpr=window.devicePixelRatio||1;
+  const rw=Math.max(1,Math.round(cssW*dpr)), rh=Math.max(1,Math.round(cssH*dpr));
+  if(vCanvas.width!==rw || vCanvas.height!==rh){ vCanvas.width=rw; vCanvas.height=rh; }
+  vCanvas.style.width=Math.max(1,Math.round(cssW))+'px';
+  vCanvas.style.height=Math.max(1,Math.round(cssH))+'px';
+  // 缩小（<100%）用自动高质量插值保文字清晰；放大（≥100%）用最近邻保像素锐利。
+  vCanvas.style.imageRendering = (zoomPct>=100) ? 'pixelated' : 'auto';
+  $('zoomLabel').textContent=(zoomMode==='fit'?('适应 '+zoomPct+'%'):(zoomPct+'%'));
+  blitToView();
+}
+function setZoom(pct){
+  zoomMode='manual';
+  zoomPct=Math.max(25, Math.min(400, pct));
+  fitCanvas();
+}
+$('btnFit').onclick=()=>{ zoomMode='fit'; fitCanvas(); };
+$('btnZoomIn').onclick=()=>setZoom((zoomMode==='fit'?100:zoomPct)+25);
+$('btnZoomOut').onclick=()=>setZoom((zoomMode==='fit'?100:zoomPct)-25);
+/* ---- 全屏：原生窗口全屏 → 浏览器 Fullscreen API → CSS 伪全屏，三级回退 ---- */
+let fsOn=false;
+function browserFs(on){
+  const el=document.documentElement;
+  try{
+    if(on){
+      if(el.requestFullscreen) el.requestFullscreen().catch(()=>{});
+    }else if(document.fullscreenElement){
+      document.exitFullscreen().catch(()=>{});
+    }
+  }catch(e){ /* 伪全屏（body.fs 样式）兜底，不必报错 */ }
+}
+function setFs(on){
+  fsOn=on;
+  document.body.classList.toggle('fs',on); // CSS 伪全屏始终生效：隐藏页头/连接面板
+  $('btnFull').textContent = on ? '退出全屏' : '全屏';
+  if(FS_BROWSER){
+    // 浏览器兜底模式(--app 外进程)：原生全屏已由 Go 侧 --start-fullscreen 提供（稳定、不重载页面）。
+    // 此处绝不调 document.requestFullscreen——麒麟等窗口管理器下它会令 Chromium 渲染进程重启/
+    // 页面重载，导致 WebSocket 断开（真机反馈"全屏就断"的根因）。退出原生全屏按 Esc 即可。
+    return;
+  }
+  if(WIN_ID){
+    // 独立窗口：优先让 Go 侧做原生无边框全屏（WebView2 里页面的
+    // requestFullscreen 只作用于 WebView 控件，带不动外层窗口）。
+    // 后端没注入实现（Linux/浏览器环境）回 501 → 回退浏览器 Fullscreen API。
+    postJSON('/api/window/fullscreen',{id:Number(WIN_ID),on})
+      .then(r=>{ if(on && !r.ok) browserFs(true); })
+      .catch(()=>{ if(on) browserFs(true); });
+    if(!on) browserFs(false);
+  }else{
+    browserFs(on);
+  }
+  if(vFullW) fitCanvas();
+}
+// 浏览器全屏被 Esc 退出时同步按钮与样式（原生窗口全屏不触发此事件）
+document.addEventListener('fullscreenchange',()=>{
+  if(!document.fullscreenElement && fsOn && !WIN_ID) setFs(false);
+});
+// 原生窗口全屏没有浏览器事件，监听 Esc 自己退出
+document.addEventListener('keydown',(e)=>{
+  if(e.key==='Escape' && fsOn && !document.fullscreenElement) setFs(false);
+});
+$('btnFull').onclick=()=>{ setFs(!fsOn); };
+// 打开独立窗口（由工具条「独立窗口」选项勾选 + 点「连接」触发，见 viewerJoin onclick）。
+// 把输入框里的机器码 + 会话 ID 带过去，独立窗口打开即自动连上，不必再手动填、点连接。
+async function openStandaloneWin(){
+  try{
+    const base=new URLSearchParams(location.search);
+    const mc=normCode($('viewerMachineCode').value);
+    const sid=normCode($('viewerSessionId').value);
+    if(mc && sid){ base.set('machine_code', mc); base.set('session_id', sid); }
+    else { base.delete('machine_code'); base.delete('session_id'); }
+    base.set('role','viewer');
+    // 本页还挂着同一个会话的连接时必须先断开：一个会话只容一个操作员，
+    // 两边同时连，后到的会在信令侧干等 60s 然后超时（表现为"独立窗口连不上"）。
+    // 这里是"接管"语义——画面从此由独立窗口接管，主窗口回到未连接状态。
+    if(viewerWs){
+      try{ viewerWs.close(); }catch(e){}
+      viewerWs=null;
+      toast('画面已转移到独立窗口','ok');
+    }
+    const page='/remote.html?'+base.toString();
+    const r=await postJSON('/api/window/open',{page, title:'123go 远程协助', fullscreen:true});
+    if(!r.ok) return toast('打开独立窗口失败: '+(r.error||''),'err');
+    if(!viewerWs) toast('已在独立窗口中连接…','ok');
+  }catch(e){ toast('打开独立窗口失败: '+e,'err'); }
+}
+
+// ---- 手动重连（断连/重连状态可见 + 小按钮） ----
+// 自动重连由后端 recvLoop 读超时触发并推 'reconnecting' 消息；手动重连由前端按钮触发，
+// 走后端 POST /api/remote/viewer/reconnect（→ ViewerSession.Reconnect()，与自动重连同一 relink 路径）。
+function showReconBanner(msg){
+  const b=$('reconBanner'), t=$('reconText');
+  if(b){ if(msg) t.textContent=msg; b.style.display='flex'; }
+}
+function hideReconBanner(){ const b=$('reconBanner'); if(b) b.style.display='none'; }
+async function viewerManualReconnect(){
+  if(!viewerMachineCode || !viewerSessionID){
+    return toast('当前没有进行中的连接，无法重连','err');
+  }
+  if(!viewerWs){ // 已断开：直接重新发起连接
+    viewerConnect(viewerMachineCode, viewerSessionID); return;
+  }
+  setStatus('viewerStatus','正在手动重连…','warn');
+  chatAppend('viewerChat','sys','正在手动重连…');
+  showReconBanner('正在手动重连…');
+  try{
+    const r=await postJSON('/api/remote/viewer/reconnect',
+      {machine_code:viewerMachineCode, session_id:viewerSessionID});
+    if(!r.ok) toast('手动重连失败: '+(r.error||''),'err');
+  }catch(e){ toast('手动重连失败: '+e,'err'); }
+}
+$('btnReconnect').onclick=viewerManualReconnect;
+$('sbReconnect').onclick=viewerManualReconnect;
+window.addEventListener('resize', ()=>{ if(vFullW){ $('vSize').textContent=vFullW+'×'+vFullH; fitCanvas(); } });
+
+// 全屏独立窗口：等窗口真正进入全屏且尺寸稳定后再执行 cb（用于延迟发信令）。
+// 非全屏模式立即执行；全屏模式下，若当前尺寸已是全屏（Go 侧创建期瞬间全屏 /
+// 浏览器 --start-fullscreen 已生效）则等两帧布局收敛后执行，否则监听 resize 收敛
+// 到全屏尺寸后执行；极端情况下 3s 兜底，避免卡死连接。
+function waitFullscreenReady(cb){
+  if(!(FS_GLAZE || FS_BROWSER)){ cb(); return; }
+  const isFsSize=()=>{
+    const sw=window.screen.availWidth||window.innerWidth;
+    const sh=window.screen.availHeight||window.innerHeight;
+    return window.innerWidth >= sw*0.95 && window.innerHeight >= sh*0.95;
+  };
+  let done=false;
+  const fire=()=>{ if(!done){ done=true; cb(); } };
+  if(isFsSize()){
+    requestAnimationFrame(()=>requestAnimationFrame(fire)); // 两帧确保布局/绘制收敛
+    return;
+  }
+  let t=null;
+  window.addEventListener('resize', ()=>{
+    clearTimeout(t);
+    t=setTimeout(()=>{ if(isFsSize()) fire(); }, 250);
+  });
+  setTimeout(fire, 3000); // 兜底：异常尺寸也不卡死
+}
+
+/* ---- 独立窗口的生命周期 ---- */
+if(STANDALONE){
+  // 打开即原生全屏窗口：CSS 伪全屏（隐藏页头）立即生效；OS 全屏由 Go 侧 --start-fullscreen
+  //（浏览器模式）或 Go 侧原生全屏（glaze 模式）提供，二者都不会导致断链。
+  if(FS_GLAZE || FS_BROWSER){
+    fsOn=true;
+    document.body.classList.add('fs');
+    const bf=$('btnFull'); if(bf) bf.textContent='退出全屏';
+    if(FS_GLAZE) setFs(true); // glaze 模式：走 Go 侧原生全屏（稳定）；FS_BROWSER 由 --start-fullscreen 接管
+  }
+  // 尺寸记忆放在后端文件里：独立窗口与主界面不同源，localStorage 不共享。
+  let sizeTimer=null;
+  window.addEventListener('resize', ()=>{
+    clearTimeout(sizeTimer);
+    sizeTimer=setTimeout(()=>postJSON('/api/window/size',
+      {width:window.innerWidth, height:window.innerHeight}).catch(()=>{}), 600);
+  });
+  // 关窗必须回报：否则 Go 侧那条窗口的消息循环与本地端口不会释放，
+  // 反复开关会一点点把进程拖垮。
+  const bye=()=>{
+    try{
+      const body=JSON.stringify({id:Number(WIN_ID)});
+      if(navigator.sendBeacon) navigator.sendBeacon('/api/window/close', new Blob([body],{type:'application/json'}));
+      else fetch('/api/window/close',{method:'POST', body, keepalive:true});
+    }catch(e){}
+  };
+  window.addEventListener('pagehide', bye);
+  window.addEventListener('beforeunload', bye);
+  document.title='123go 远程协助';
+  // 独立窗口里「独立窗口」选项无意义（本窗口已经是独立窗口），进入即隐藏。
+  // 注意必须守卫式访问：fix24 把 #btnStandalone 按钮改成 #optStandalone 复选框后，
+  // 这里残留的 $('btnStandalone').style 裸引用抛 TypeError，把整个 STANDALONE
+  // 初始化块拦腰打断——浮层按钮失联、自动连接失效、选项也藏不掉（真机 2026-10-06）。
+  const oswInit=document.getElementById('optStandaloneWrap');
+  if(oswInit) oswInit.style.display='none';
+  // 把操作员「对话」「文件」面板搬进顶部工具条的浮层，直接复用当前已连通的会话，免重填码。
+  const opChatCard=$('opChatCard');
+  if(opChatCard) $('standChatBody').appendChild(opChatCard);
+  const opFileCard=$('opFileCard');
+  if(opFileCard) $('standFileBody').appendChild(opFileCard);
+  const togglePop=(which)=>{
+    const pop = which==='chat' ? $('standChatPop') : $('standFilePop');
+    pop.classList.toggle('show');
+  };
+  $('sbChat').onclick=()=>togglePop('chat');
+  $('sbFile').onclick=()=>togglePop('file');
+  $('sbFull').onclick=()=>setFs(!fsOn);
+  // 顶栏折叠 / 展开：收起后画面占满整窗，左上角出现「展开工具条」把手
+  $('sbCollapse').onclick=()=>document.body.classList.add('bar-hidden');
+  $('sbExpandBtn').onclick=()=>document.body.classList.remove('bar-hidden');
+  // 浮层关闭按钮统一按 data-pop 索引（chat/file/mgr 三个浮层共用一套样式）
+  const popById={chat:'standChatPop', file:'standFilePop', mgr:'standMgrPop'};
+  document.querySelectorAll('.stand-pop-close').forEach(b=>b.onclick=()=>{
+    const pop=$(popById[b.dataset.pop]); if(pop) pop.classList.remove('show');
+  });
+
+  /* ---- 连接管理（书签）：托盘/独立窗口直达，点「连接」在本窗口直接建立会话 ----
+     旧版托盘子菜单打开的裸 remote.html 没有会话管理、基本不可用；现在独立窗口
+     自带连接管理：操作员书签填码直连（走 viewerJoin 的付费门禁），受助机书签
+     切到受助机面板自动开始共享。 */
+  $('sbMgr').onclick=()=>{
+    const pop=$('standMgrPop');
+    const show=!pop.classList.contains('show');
+    $('standChatPop').classList.remove('show');
+    $('standFilePop').classList.remove('show');
+    pop.classList.toggle('show', show);
+    if(show) loadMgrList();
+  };
+  async function loadMgrList(){
+    const box=$('mgrList');
+    try{
+      const d=await api('/api/remotesessions');
+      const list=d.sessions||[];
+      if(!list.length){ box.innerHTML='<div class="hint">暂无书签，请在下方新建。</div>'; return; }
+      box.innerHTML='<table><tr><th>名称</th><th>角色</th><th>机器码/会话ID</th><th>操作</th></tr>'+
+        list.map(s=>'<tr><td>'+esc(s.name)+'</td><td>'+(s.role==='host'?'受助':'操作')+'</td><td>'+
+          esc([fmtCode(s.machine_code),s.session_id].filter(Boolean).join(' / ')||'—')+'</td><td>'+
+          '<span class="op" data-mjoin="'+esc(s.name)+'">连接</span>'+
+          '<span class="op del" data-mdel="'+esc(s.name)+'">删</span></td></tr>').join('')+'</table>';
+      box.querySelectorAll('[data-mjoin]').forEach(e=>e.onclick=()=>mgrConnect(e.dataset.mjoin));
+      box.querySelectorAll('[data-mdel]').forEach(e=>e.onclick=()=>mgrDelete(e.dataset.mdel, e));
+    }catch(e){ console.warn('[mgr] 书签加载失败:', e); box.innerHTML='<div class="hint err">书签加载失败</div>'; }
+  }
+  function mgrConnect(name){
+    api('/api/remotesessions').then(d=>{
+      const s=(d.sessions||[]).find(x=>x.name===name); if(!s) return;
+      // 独立窗口是「操作员驾驶舱」：点「连接」一律以操作员身份连出去（viewer），
+      // 不再把本窗口切成本机受控端。本机受控端由托盘「本机受控端」子菜单的专用窗口负责。
+      $('viewerMachineCode').value=s.machine_code||'';
+      $('viewerSessionId').value=s.session_id||'';
+      $('fMachineCode').value=s.machine_code||'';
+      $('fSessionId').value=s.session_id||'';
+      $('standMgrPop').classList.remove('show');
+      $('viewerJoin').click();
+    }).catch(e=>{ console.warn('[mgr] 连接失败:', e); toast('读取书签失败','err'); });
+  }
+  function mgrDelete(name, el){
+    // 两击确认：第一击把「删」变「确认删」，3 秒内再点才真删，避免误删书签。
+    if(el.dataset.arm!=='1'){
+      el.dataset.arm='1'; el.textContent='确认删';
+      setTimeout(()=>{ el.dataset.arm=''; el.textContent='删'; }, 3000);
+      return;
+    }
+    api('/api/remotesessions/'+encodeURIComponent(name), {method:'DELETE'}).then(()=>{
+      toast('已删除书签「'+name+'」','ok'); loadMgrList();
+    }).catch(e=>{ console.warn('[mgr] 删除失败:', e); toast('删除失败','err'); });
+  }
+  $('mgrSave').onclick=async()=>{
+    const msg=$('mgrMsg');
+    const body={ name:$('mgrName').value.trim(), role:$('mgrRole').value,
+      machine_code:normCode($('mgrMc').value), session_id:normCode($('mgrSid').value),
+      note:$('mgrNote').value.trim() };
+    if(!body.name){ msg.textContent='名称必填'; msg.className='status err'; return; }
+    try{
+      const r=await postJSON('/api/remotesessions', body);
+      if(r&&r.error){ msg.textContent=r.error; msg.className='status err'; return; }
+      msg.textContent='已保存'; msg.className='status ok';
+      ['mgrName','mgrMc','mgrSid','mgrNote'].forEach(i=>$(i).value='');
+      loadMgrList();
+    }catch(e){ console.warn('[mgr] 保存失败:', e); msg.textContent='保存失败'; msg.className='status err'; }
+  };
+  $('mgrReset').onclick=()=>{ ['mgrName','mgrMc','mgrSid','mgrNote'].forEach(i=>$(i).value=''); $('mgrMsg').textContent=''; };
+  // 独立窗口本身就是「已接入」的视图：带 machine_code+session_id 时由全局 applyQuery
+  // 写进输入框，这里直接连上，并隐藏「机器码 / 会话 ID / 连接 / 断开」——独立窗口里
+  // 不需要再点连接，断开只要关闭窗口即可。未带参数才保留连接控件，方便临时填入。
+  const q=new URLSearchParams(location.search);
+  const machineCode=normCode(q.get('machine_code')||'');
+  const sessionId=normCode(q.get('session_id')||'');
+  if(machineCode && sessionId){
+    $('viewerMachineCode').style.display='none';
+    $('viewerSessionId').style.display='none';
+    $('viewerJoin').style.display='none';
+    $('viewerLeave').style.display='none';
+    // 独立窗口里「独立窗口」选项无意义（本窗口已经是独立窗口），隐藏。
+    const osw=document.getElementById('optStandaloneWrap');
+    if(osw) osw.style.display='none';
+    const h=document.getElementById('viewerHint');
+    // 全屏独立窗口：等窗口真正进入全屏且尺寸稳定后再发信令——否则 viewer 在小窗
+    // 尺寸就建连，受助端按小窗编码推流，全屏后再 resize 重适配（即"窗口变换之后再
+    // 连一次"）。Go 侧已做到窗口创建期瞬间全屏（--start-fullscreen / 原生全屏），
+    // 这里再等一次布局收敛即可：只发一次信令，首帧即全屏分辨率，无需中途 resize 重连。
+    if(h) h.textContent='已在独立窗口接入，全屏稳定后自动连接…';
+    waitFullscreenReady(()=>{
+      const hh=document.getElementById('viewerHint');
+      if(hh) hh.textContent='已连接，关闭窗口即断开连接。';
+      viewerConnect(machineCode, sessionId);
+    });
+  } else {
+    // 独立窗口里「独立窗口」选项无意义（本窗口已经是独立窗口），隐藏。
+    const osw2=document.getElementById('optStandaloneWrap');
+    if(osw2) osw2.style.display='none';
+    const role2=(q.get('role')||'').trim();
+    const h=document.getElementById('viewerHint');
+    if(role2==='host'){
+      // 本机受控端窗口：不弹操作员连接管理，直接展示受助机设置/共享面板。
+      if(h) h.textContent='配置本机可被远程协助（受控端），点「开始共享」即可被操作员连入。';
+    } else {
+      if(h) h.textContent='可从「连接管理」选择书签直连，或在上方填写机器码与会话 ID。';
+      // 无带参进入（托盘「操作员端」即此路径）：自动弹出连接管理，选书签即连——
+      // 这就是托盘菜单「弹出连接管理、独立窗口直接连」的入口形态。
+      const mp=$('standMgrPop');
+      if(mp){ mp.classList.add('show'); loadMgrList(); }
+    }
+  }
+}
+
+// 编码桥：仅受助机主界面（非独立操作员窗口）登记，这样「编码器」下拉能立刻知道
+// 本机支不支持视频编码。独立窗口是操作员视角，本机页面不参与受助机帧编码；
+// 若也来抢注，后端单桥位会被覆盖，且窗口关闭时 clear 会把真正的桥一并清掉——
+// 实测（2026-10-01）表现为「编码器下拉 h264/h265/vp9 全部本机不可用」。
+if(!STANDALONE) encConnect();
+
+/* =====================================================================
+   四、文件传输（双向·纯推送，彻底移除“列远端目录”）
+   ---------------------------------------------------------------------
+   每条屏幕会话挂两条互不干扰的文件子通道：
+     正向 file    : 操作员 push → 受助机落 inbox（受助机接收）  端点 /api/remote/file
+     反向 opfile  : 受助机 push → 操作员落 inbox（操作员接收）  端点 /api/remote/opfile
+   FileSender 封装「作为 viewer 接入某端点并把本地文件分片推过去（带进度）」；
+   接收端（host）落本机临时 inbox，接收方打开接收目录手动复制；
+   剪贴板自动写入仅作后台尽力而为（成功时粘贴即用），UI 不做任何承诺。
+   ===================================================================== */
+function pack(o){
+  const payload=(o instanceof Uint8Array) ? o : new TextEncoder().encode(JSON.stringify(o));
+  const buf=new Uint8Array(4+payload.length);
+  new DataView(buf.buffer).setUint32(0,payload.length);
+  buf.set(payload,4);
+  return buf;
+}
+function unpack(ab){
+  const n=new DataView(ab).getUint32(0);
+  return new Uint8Array(ab,4,n);
+}
+
+// FileSender：操作员/受助机作为 viewer 把本地选中的文件推送到对端（分片 + 进度）。
+// 真机踩坑记录（2026-09-28）：曾出现「发送端永远卡‘正在传输中，请稍候’、无进度」，
+// 根因有三，均已修复——
+//   1) send() 无 try/finally：传输途中任何异常都让 busy 永久为 true，后续点击全被挡；
+//   2) put-ack 竞态：_waitAck 在最后的 drain（60ms 轮询）之后才注册回调，put-ack
+//      在轮询间隙先到会被丢弃，发送端从此永久挂起——必须先注册等待再冲缓冲；
+//   3) _waitAck 无超时且 WS 断开不唤醒：通道断了发送端也干等，无任何提示。
+class FileSender {
+  constructor({statusEl, progEl, barEl, endpoint, sessionFn}){
+    this.statusEl=statusEl; this.progEl=progEl; this.barEl=barEl; this.endpoint=endpoint;
+    this.sessionFn=sessionFn; this.ws=null; this.busy=false; this.ackRes=null; this.doneRes=null; this.verifyRes=null;
+  }
+  setStatus(msg, kind){ this.statusEl.textContent=msg; this.statusEl.className='status '+(kind||''); }
+  connect(){
+    if(this.ws && this.ws.readyState===1) return Promise.resolve();
+    const {machine_code, session_id}=this.sessionFn();
+    if(!machine_code || !session_id) return Promise.reject(this.setStatus('请先建立对应会话（机器码 + 会话 ID）','err'));
+    return new Promise((resolve,reject)=>{
+      const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+this.endpoint+
+        '?machine_code='+encodeURIComponent(machine_code)+'&session_id='+encodeURIComponent(session_id));
+      ws.binaryType='arraybuffer';
+      ws.onopen=()=>{ this.setStatus('文件通道已连接','ok'); resolve(); };
+      ws.onerror=()=>{ this.setStatus('文件通道连接失败（对方是否已开启协助？）','err'); reject(); };
+      ws.onclose=()=>{
+        // 通道断开必须唤醒所有等待者，否则 _waitAck/_waitDoneAck 会永久挂起、busy 卡死
+        if(this.ws===ws) this.ws=null;
+        if(this.ackRes){ const r=this.ackRes; this.ackRes=null; r('closed'); }
+        if(this.doneRes){ const r=this.doneRes; this.doneRes=null; r(new Error('文件通道已断开，传输中止')); }
+        if(this.verifyRes){ const r=this.verifyRes; this.verifyRes=null; r(null); } // 通道断开=无法核实
+      };
+      ws.onmessage=ev=>this._on(ev);
+      this.ws=ws;
+    });
+  }
+  async send(files){
+    if(!files || !files.length) return this.setStatus('请先选择文件','err');
+    if(this.busy) return this.setStatus('正在传输中，请稍候','warn');
+    this.busy=true;
+    let okSend=false;
+    try{
+      await this.connect(); // 失败时 onerror 已给出提示（reject 无参数），不再覆盖
+      const list=Array.from(files);
+      const total=list.reduce((s,f)=>s+f.size,0);
+      let sent=0;
+      // 浏览器 ws.send 只把字节塞进本机发送缓冲区就返回，不反映真实网络进度，
+      // 原实现进度条会瞬间冲到 100% 后长时间干等 put-ack（表现为“没有进度”）。
+      // 现按 bufferedAmount 节流：缓冲超过高水位就等它降回低水位再继续发；
+      // 进度条按「已入队 - 仍在缓冲」计算，反映真正发往对端的字节。
+      const HIGH=4*1024*1024, LOW=512*1024;
+      const drain=()=>new Promise(res=>{
+        if(!ws || ws.readyState!==1 || ws.bufferedAmount<LOW){ res(); return; }
+        const timer=setInterval(()=>{
+          if(!ws || ws.readyState!==1 || ws.bufferedAmount<LOW){ clearInterval(timer); res(); }
+        },60);
+      });
+      this.progEl.style.display='block'; this.barEl.style.width='0%';
+      const ws=this.ws;
+      const setBar=(label)=>{
+        const done=Math.max(0, sent-(ws && ws.readyState===1 ? ws.bufferedAmount : sent));
+        this.barEl.style.width=(total? Math.floor(done/total*100):100)+'%';
+        if(label) this.setStatus(label+' … '+fmtSize(done)+' / '+fmtSize(total)+
+          '（'+(total? Math.floor(done/total*100):100)+'%）','ok');
+      };
+      for(let i=0;i<list.length;i++){
+        const f=list[i];
+        const label='正在发送 '+f.name+'（'+(i+1)+'/'+list.length+'）';
+        const buf=await f.arrayBuffer();
+        const data=new Uint8Array(buf);
+        ws.send(pack({t:'begin'}));
+        ws.send(pack({t:'put', path:f.name, size:f.size}));
+        const CHUNK=256*1024;
+        for(let off=0; off<data.length; off+=CHUNK){
+          const end=Math.min(off+CHUNK, data.length);
+          if(ws.readyState!==1) throw new Error('文件通道已断开，传输中止');
+          if(ws.bufferedAmount>=HIGH) await drain();
+          if(ws.readyState!==1) throw new Error('文件通道已断开，传输中止');
+          ws.send(pack(data.subarray(off,end)));
+          sent+=end-off;
+          setBar(label);
+        }
+        // 软等待该文件 put-ack：仅用于背压与进度反馈，超时不中止传输——
+        // 接收端慢盘写盘可能超过原 30s 硬超时，会误报“对方未确认超时”；
+        // 真正完成以结尾的 done-ack 为准（见下方 _waitDoneAck）。
+        await this._waitAck(30000);
+        await drain(); // 把缓冲区残余字节真正发完
+        setBar(label);
+      }
+      if(ws.readyState===1) ws.send(pack({t:'done'}));
+      // 权威完成信号：等接收端整批落盘后回的 done-ack。done-ack 是接收端收完 'done'
+      // 立即回的（文件数据在传输途中已边收边落盘），正常只需一个网络往返，
+      // 60s 足够容忍慢链路；超时说明回执被链路抖动吞了，随后走 verify 核实兜底，
+      // 不再让用户干等 180s（真机 2026-10-01：文件已 100% 到达，发送端却长时间无反馈）。
+      this.setStatus('已发完，等待接收方确认 …','ok');
+      let verifyNote='';
+      try{
+        const acked=await this._waitDoneAck(60000);
+        if(!acked){
+          // done-ack 超时（回执丢失）：文件可能已完整落盘，补一发 verify 向接收端
+          // 逐个核对落盘情况，收全则按成功处理，不再误报。
+          const missing=await this._verifyFiles(list);
+          if(missing===null) throw new Error('等待接收方整批确认超时（传输可能未完成），请重试');
+          if(missing.length>0) throw new Error('接收方缺少 '+missing.length+' 个文件（'+missing.join('、')+'），请重试');
+          verifyNote='（完成回执超时，已经接收端核实全部落盘）';
+        }
+      }catch(e){
+        if(e) throw e; // 通道断开等真实错误：原样抛出
+      }
+      okSend=true;
+      this.setStatus('✓ 全部发送完成'+verifyNote+'（'+list.length+' 个文件，共 '+fmtSize(total)+'）：请对方打开接收目录取用','ok');
+      toast('文件发送完成','ok');
+    }catch(e){
+      if(e) this.setStatus(e.message||('传输失败: '+e),'err');
+    }finally{
+      this.busy=false;
+      setTimeout(()=>{
+        if(!this.busy){ this.progEl.style.display='none'; this.barEl.style.width='0%'; }
+      }, okSend?1500:4000); // 失败时多留 4 秒让用户看清错误
+    }
+  }
+  // 等待接收方对单个文件的落盘回执。超时仅“软提示”、不再中止整个传输：
+  // 接收端慢盘写盘可能超过 30s，若在此硬超时就会误报“对方未确认超时”；
+  // 真正完成以 done-ack 为准（见 _waitDoneAck）。返回 true=已收到回执 / false=超时未收到。
+  _waitAck(timeout=30000){
+    return new Promise(res=>{
+      const timer=setTimeout(()=>{ if(this.ackRes){ this.ackRes=null; } res(false); }, timeout);
+      this.ackRes=(err)=>{
+        clearTimeout(timer); this.ackRes=null;
+        res(err? false : true);
+      };
+    });
+  }
+  // 等待接收端整批落盘后的权威完成回执 done-ack。
+  // 返回：true=已收到回执；false=超时未收到（回执可能被链路抖动吞掉，调用方应走
+  // verify 核实兜底）；通道断开等真实错误则 reject。
+  // 注意：超时绝不能 reject 一个 Error——send() 的 catch 用 `if(e) throw e` 区分
+  // 「真实错误」与「超时走核实」，若超时也 reject(Error)，verify 兜底将永远执行不到
+  // （fix22 曾因此整个失效：done-ack 一丢就干等后直接报错，见真机 2026-10-01）。
+  _waitDoneAck(timeout=60000){
+    return new Promise((res,rej)=>{
+      const timer=setTimeout(()=>{
+        if(this.doneRes){ this.doneRes=null; }
+        res(false); // 超时：不是硬错误，交由调用方 verify 核实
+      }, timeout);
+      this.doneRes=(err)=>{
+        clearTimeout(timer); this.doneRes=null;
+        if(err) rej(err); else res(true);
+      };
+    });
+  }
+  // done-ack 超时后的补核实：向接收端发 verify（文件名+大小清单），等 verify-ack。
+  // 返回 missing 文件名数组（空=全部落盘）；null=无法核实（通道断开/核实也超时）。
+  _verifyFiles(files){
+    const ws=this.ws;
+    if(!ws || ws.readyState!==1) return Promise.resolve(null);
+    return new Promise(res=>{
+      let settled=false;
+      const timer=setTimeout(()=>{ this.verifyRes=null; res(null); }, 30000);
+      this.verifyRes=(missing)=>{
+        if(settled) return; settled=true;
+        clearTimeout(timer); this.verifyRes=null; res(missing);
+      };
+      try{
+        ws.send(pack({t:'verify', files:files.map(f=>({path:f.name, size:f.size}))}));
+      }catch(e){
+        clearTimeout(timer); this.verifyRes=null; res(null);
+      }
+    });
+  }
+  _on(ev){
+    let ctrl;
+    try{
+      const ab=ev.data;
+      try{ ctrl=JSON.parse(new TextDecoder().decode(unpack(ab))); }
+      catch(_){
+        // 容错：旧桥曾把剥掉长度头的裸负载直接转发，unpack 会把负载首 4 字节
+        // 当成长度而 RangeError。按无头帧再试一次，两种帧形都能解析。
+        ctrl=JSON.parse(new TextDecoder().decode(new Uint8Array(ab)));
+      }
+    }
+    catch(e){ console.warn('文件通道收到无法解析的帧', e); return; }
+    if(ctrl.t==='put-ack'){ if(this.ackRes){ const r=this.ackRes; this.ackRes=null; r(false); } }
+    else if(ctrl.t==='done-ack'){ if(this.doneRes){ const r=this.doneRes; this.doneRes=null; r(null); } }
+    else if(ctrl.t==='verify-ack'){ if(this.verifyRes){ const r=this.verifyRes; this.verifyRes=null; r(ctrl.missing||[]); } }
+    else if(ctrl.t==='error'){ this.setStatus('接收端错误: '+ctrl.msg,'err'); if(this.ackRes){ const r=this.ackRes; this.ackRes=null; r('err'); } }
+  }
+}
+
+// 当前文件传输所属会话（受助机本机共享 或 操作员已接入）
+function fileSession(){
+  if(hostSessionID) return hostSessionID;
+  // 操作员端：经「接入协助」连接时 fSessionId 输入框是空的，必须优先用
+  // viewerConnect 记录的会话（与 fSender 的 sessionFn 同一规则）。
+  // 否则 inbox 轮询拿不到会话 ID 直接返回，接收列表永远空白——表现为
+  // 「文件其实传成功了、操作员端毫无反应」（真机踩坑 2026-09-29）。
+  return viewerSessionID || normCode($('fSessionId').value);
+}
+
+// 收到的文件：轮询后端 inbox，渲染列表；有进行中的传输时顶部显示实时接收进度
+function renderInbox(kind, data, itemsEl){
+  const box=(data && data[kind]) || {files:[]};
+  itemsEl.innerHTML='';
+  const p=box.progress;
+  if(p && p.active){
+    const li=document.createElement('li');
+    li.style.cssText='padding:6px;border-bottom:1px solid var(--line)';
+    const pct=p.size>0 ? Math.min(100,Math.floor(p.received/p.size*100)) : 0;
+    const label=document.createElement('div');
+    label.textContent='正在接收 '+p.file+' … '+fmtSize(p.received)+
+      (p.size>0?(' / '+fmtSize(p.size)):'')+'（'+pct+'%）';
+    const barWrap=document.createElement('div');
+    barWrap.style.cssText='height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:4px';
+    const bar=document.createElement('div');
+    bar.style.cssText='height:100%;width:'+pct+'%;background:var(--acc);transition:width .2s';
+    barWrap.appendChild(bar);
+    li.appendChild(label); li.appendChild(barWrap);
+    itemsEl.appendChild(li);
+  } else if(p && p.last_error){
+    const li=document.createElement('li');
+    li.style.cssText='padding:6px;border-bottom:1px solid var(--line);color:#e5484d';
+    li.textContent='上次接收失败：'+p.last_error;
+    itemsEl.appendChild(li);
+  }
+  const files=box.files||[];
+  // 新文件到达 toast：即使当前不在「文件」页签也能收到提醒（pollInbox 常开）。
+  // 首次轮询只建立基线不提示，避免把历史文件当新文件。
+  const names=files.map(f=>f.name);
+  if(Array.isArray(itemsEl._lastFiles)){
+    const fresh=files.filter(f=>!itemsEl._lastFiles.includes(f.name));
+    if(fresh.length && !(p && p.active))
+      toast(fresh.length>1 ? ('已收到 '+fresh.length+' 个文件') : ('已收到文件：'+fresh[0].name), 'ok');
+  }
+  itemsEl._lastFiles=names;
+  if(!files.length){
+    if(!(p && (p.active || p.last_error)))
+      itemsEl.innerHTML='<li class="listHint">暂无收到的文件</li>';
+    return;
+  }
+  for(const f of files){
+    const li=document.createElement('li');
+    li.style.cssText='padding:6px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between';
+    const nm=document.createElement('span'); nm.textContent=f.name;
+    const sz=document.createElement('span'); sz.style.color='var(--muted)'; sz.textContent=fmtSize(f.size);
+    li.appendChild(nm); li.appendChild(sz);
+    itemsEl.appendChild(li);
+  }
+}
+async function pollInbox(){
+  // 不再因「文件」页签隐藏而跳过：接收反馈（列表 + toast）要随时生效
+  const sid=fileSession();
+  if(!sid) return;
+  try{
+    const r=await fetch('/api/remote/file/inbox?session_id='+encodeURIComponent(sid));
+    const data=await r.json();
+    renderInbox('forward', data, $('rcvFwdItems'));
+    renderInbox('reverse', data, $('rcvRevItems'));
+  }catch(e){ /* 轮询失败静默 */ }
+}
+setInterval(pollInbox, 1500);
+
+// 接收目录：打开 / 清理
+async function inboxAction(act, reverse, statusId){
+  const sid=fileSession();
+  if(!sid) return setStatus(statusId,'请先建立会话','err');
+  const r=await postJSON('/api/remote/file/inbox/'+act, {session_id:sid, reverse});
+  setStatus(statusId, r.ok?(act==='open'?'已打开接收目录':'已清理'):('失败: '+(r.error||'')), r.ok?'ok':'err');
+}
+
+// 发送实例
+const fhSender=new FileSender({ statusEl:$('fhSendStatus'), progEl:$('fhSendProg'), barEl:$('fhSendBar'),
+  endpoint:'/api/remote/opfile', sessionFn:()=>({machine_code:hostMachineCode, session_id:hostSessionID}) });
+const fSender=new FileSender({ statusEl:$('fSendStatus'), progEl:$('fSendProg'), barEl:$('fSendBar'),
+  // 令牌锚定到操作员「当前已接入的会话」：优先用 viewerConnect 记录的全局会话，
+  // 其为空（尚未接入）时回退到界面输入框，避免手动接入后 fSessionId 为空导致配对失败。
+  endpoint:'/api/remote/file', sessionFn:()=>{
+    const mc=viewerMachineCode || normCode($('fMachineCode').value);
+    const sid=viewerSessionID || normCode($('fSessionId').value);
+    return {machine_code:mc, session_id:sid};
+  } });
+
+$('fhSendBtn').onclick=()=>fhSender.send($('fhSendPick').files);
+$('fSendBtn').onclick=()=>fSender.send($('fPick').files);
+$('rcvFwdOpen').onclick=()=>inboxAction('open', false, 'rcvFwdStatus');
+$('rcvFwdClean').onclick=()=>inboxAction('clean', false, 'rcvFwdStatus');
+$('rcvRevOpen').onclick=()=>inboxAction('open', true, 'rcvRevStatus');
+$('rcvRevClean').onclick=()=>inboxAction('clean', true, 'rcvRevStatus');
+
+// 区块折叠（受助机/操作员各卡片）：标题右侧「收起」小按钮把整个卡片缩成
+// 一个小按钮（保留标题文字），点它或点卡片任意位置再展开。
+// 独立窗口模式画面占满整窗，不启用折叠。
+if(!STANDALONE){
+  document.querySelectorAll('#sec-screen .card, #sec-file .card').forEach(card=>{
+    const h=card.querySelector('h3'); if(!h) return;
+    const b=document.createElement('button');
+    b.type='button'; b.className='ghost mini fold'; b.textContent='收起';
+    b.title='收起该区块；收起后点击此处或卡片任意位置展开';
+    h.appendChild(b);
+    const set=f=>{
+      card.classList.toggle('folded',f); b.textContent=f?'展开':'收起';
+      if(!f){ card.dataset.unread='0';
+        const u=h.querySelector('.unread'); if(u){ u.style.display='none'; u.textContent=''; } }
+    };
+    b.addEventListener('click',e=>{ e.stopPropagation(); set(!card.classList.contains('folded')); });
+    card.addEventListener('click',e=>{
+      if(card.classList.contains('folded')){ e.stopPropagation(); set(false); }
+    });
+    // 标题上的未读徽标（折叠时收到对方消息会点亮）
+    const unread=document.createElement('span');
+    unread.className='unread';
+    unread.style.cssText='display:none;margin-left:8px;padding:1px 8px;border-radius:10px;'+
+      'font-size:11px;font-weight:600;background:var(--warn,#d29922);color:#1b2430;vertical-align:middle;';
+    h.insertBefore(unread,b);
+    // 对话两张卡片默认收起，保持界面干净整洁；需要时点标题展开。
+    if(card.id==='opChatCard' || card.querySelector('.chat')) set(true);
+  });
+}
+</script>
+
+<script>
+// ---- 构建版本角标（右下角小字）：肉眼分辨当前运行的客户端是新构建还是旧构建 ----
+// 多轮生产缺陷（付费无反应/手机号未回显/详情无反应）根因均为旧构建未替换，版本必须可见。
+(function showBuildVersion(){
+  fetch('/api/version', { headers: { 'Accept': 'application/json' } })
+    .then(function(r){ return r.json(); })
+    .then(function(d){
+      var v = (d && d.version) || 'dev';
+      var el = document.createElement('div');
+      el.textContent = 'v' + v;
+      el.title = '社区版构建版本（tools/build_release.sh 注入 git 短哈希）';
+      el.style.cssText = 'position:fixed;right:10px;bottom:8px;font-size:11px;line-height:1;opacity:.55;z-index:5;pointer-events:none;font-family:Consolas,monospace;color:#8fa3bf;';
+      document.body.appendChild(el);
+    })
+    .catch(function(e){ console.warn('[remote] 版本获取失败:', e); });
+})();
+
+// ---- 自定义右键菜单：替换原生 WebView2「重新加载」（避免把主界面 SSH 会话一并重置）----
+// 根因：远程协助界面是内嵌在 index.html 的 <iframe>；原生右键菜单的「重新加载」在子帧里
+// 会重载顶层文档(index.html)，使同窗口所有 SSH 会话全部回到初始化。
+// 这里拦截原生菜单，改为只刷新本界面(iframe 级 location.reload，绝不波及主界面 SSH)。
+(function installRemoteCtxMenu(){
+  var editable = function(el){
+    if(!el || !el.tagName) return false;
+    var t = el.tagName;
+    return t==='INPUT' || t==='TEXTAREA' || t==='SELECT' || el.isContentEditable;
+  };
+  var menu = document.getElementById('remoteCtxMenu');
+  if(!menu){
+    menu = document.createElement('div');
+    menu.id = 'remoteCtxMenu';
+    menu.style.cssText = 'position:fixed;z-index:99999;display:none;min-width:148px;'+
+      'background:#1b2430;color:#e6edf3;border:1px solid #2f3b4a;border-radius:8px;'+
+      'box-shadow:0 8px 24px rgba(0,0,0,.45);padding:4px;font-size:13px;'+
+      'font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;user-select:none;';
+    [ { act:'refresh', label:'刷新' }, { act:'keyframe', label:'刷新画面' }, { act:'copy', label:'复制选中内容' } ].forEach(function(it){
+      var d = document.createElement('div');
+      d.setAttribute('data-act', it.act);
+      d.textContent = it.label;
+      d.style.cssText = 'padding:7px 12px;cursor:pointer;border-radius:5px;white-space:nowrap;';
+      d.addEventListener('mouseenter', function(){ d.style.background='#2a3645'; });
+      d.addEventListener('mouseleave', function(){ d.style.background='transparent'; });
+      menu.appendChild(d);
+    });
+    document.body.appendChild(menu);
+  }
+  function hideMenu(){ menu.style.display='none'; }
+  document.addEventListener('click', hideMenu, true);
+  window.addEventListener('blur', hideMenu);
+  menu.addEventListener('click', function(e){
+    var t = e.target;
+    var act = t && t.getAttribute ? t.getAttribute('data-act') : null;
+    hideMenu();
+    if(act==='refresh'){
+      // 仅重载本界面(iframe 或独立窗口)，绝不波及主界面 SSH 会话。
+      try { location.reload(); } catch(_) {}
+    } else if(act==='keyframe'){
+      var b = document.getElementById('viewerKeyframe');
+      if(b && !b.disabled) b.click();
+    } else if(act==='copy'){
+      // 复制页面上选中的内容（状态行/对话/机器码等文本选区）到系统剪贴板。
+      // copyText 是模块暴露的「后端原生剪贴板优先、浏览器 API 兜底」实现。
+      var sel='';
+      try{ sel=String(window.getSelection ? window.getSelection().toString() : ''); }catch(_){}
+      if(!sel){
+        if(window.toast) window.toast('请先选中要复制的内容','warn');
+        return;
+      }
+      if(window.copyText){
+        window.copyText(sel).then(function(ok){
+          if(window.toast) window.toast(ok?'已复制到剪贴板':'复制失败', ok?'ok':'err');
+        });
+        return;
+      }
+      // 兜底：老式 execCommand（模块未加载完成等极端情况）
+      var ta=document.createElement('textarea');
+      ta.value=sel; ta.style.cssText='position:fixed;top:-999px;opacity:0';
+      document.body.appendChild(ta); ta.select();
+      var ok=false;
+      try{ ok=document.execCommand('copy'); }catch(_){}
+      document.body.removeChild(ta);
+      if(window.toast) window.toast(ok?'已复制到剪贴板':'复制失败', ok?'ok':'err');
+    }
+  });
+  document.addEventListener('contextmenu', function(e){
+    if(editable(e.target)) return;            // 输入框/文本域保留原生菜单(复制粘贴)
+    e.preventDefault();
+    // 远端画面画布上的右键只作为远端输入下发给受助机（mousedown/mouseup 监听器已转发），
+    // 不再弹本地菜单——受助机自己的右键菜单会出现在远端画面里。
+    if(e.target && e.target.id === 'viewerCanvas') return;
+    menu.style.display = 'block';
+    var mw = menu.offsetWidth, mh = menu.offsetHeight;
+    var x = e.clientX, y = e.clientY;
+    if(x + mw > window.innerWidth)  x = Math.max(4, window.innerWidth  - mw - 4);
+    if(y + mh > window.innerHeight) y = Math.max(4, window.innerHeight - mh - 4);
+    menu.style.left = x + 'px';
+    menu.style.top  = y + 'px';
+  });
+})();
+</script>
+</body>
+</html>

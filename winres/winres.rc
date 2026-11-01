@@ -1,0 +1,44 @@
+// 123go Windows 资源定义：可执行文件图标 + 版本信息。
+// 由 scripts/build_all.sh / scripts/build_windows_dist.sh 经 windres 编译为
+// rsrc_windows_<arch>.syso（COFF 资源对象），在 go build 时链接进 exe，
+// 使资源管理器 / 任务栏 / 安装快捷方式显示与托盘相同的图标（源 assets/icon.png）。
+//
+// 版本号占位符 @@MAJ@@ / @@MIN@@ / @@PAT@@ 由构建脚本按 git tag 注入，
+// 避免与脚本内 APPVER 产生漂移。
+#include <winver.h>
+
+// 应用图标：Windows 取 ID 最小的图标组作为 exe 图标。
+1 ICON "assets/icon.ico"
+
+#define VER_MAJOR @@MAJ@@
+#define VER_MINOR @@MIN@@
+#define VER_PATCH @@PAT@@
+
+1 VERSIONINFO
+FILEVERSION    VER_MAJOR, VER_MINOR, VER_PATCH, 0
+PRODUCTVERSION VER_MAJOR, VER_MINOR, VER_PATCH, 0
+FILEFLAGSMASK  0x3fL
+FILEFLAGS      0x0L
+FILEOS         0x40004L
+FILETYPE       0x1L
+FILESUBTYPE    0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "080404b0"
+        BEGIN
+            VALUE "CompanyName",      "一二三生活科技(北京)有限公司"
+            VALUE "FileDescription",  "open123go 运维助手"
+            VALUE "FileVersion",      "@@MAJ@@.@@MIN@@.@@PAT@@"
+            VALUE "InternalName",     "open123go"
+            VALUE "LegalCopyright",   "© 一二三生活科技(北京)有限公司"
+            VALUE "OriginalFilename", "open123go.exe"
+            VALUE "ProductName",      "open123go 运维助手"
+            VALUE "ProductVersion",   "@@MAJ@@.@@MIN@@.@@PAT@@"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x804, 0x04b0
+    END
+END

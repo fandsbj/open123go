@@ -1,0 +1,3020 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>open123go 运维助手</title>
+<link rel="icon" href="/icon.png">
+<link rel="stylesheet" href="/xterm.css">
+<style>
+  /* ============ 界面风格（主题）============
+     所有配色集中在 :root 变量，通过 <html data-theme="..."> 切换，选中即生效。
+     新增主题时：这里加一组变量 + 下方 JS 的 THEMES/THEME_TERM 各加一条。 */
+  :root, :root[data-theme="deep"] {
+    --bg: #10141c; --panel: #1a2030; --panel2: #202839; --line: #2c3650;
+    --fg: #d7dee8; --dim: #8b96ab; --acc: #4d8dff; --ok: #3ecf8e; --err: #ff6b6b; --warn: #f0b429;
+    --accSoft: rgba(77,141,255,0.10); --okSoft: rgba(62,207,142,0.12);
+    --mask: rgba(6,9,14,0.62); --shadow: 0 14px 40px rgba(0,0,0,0.50); --shadowSm: 0 8px 22px rgba(0,0,0,0.38);
+    color-scheme: dark;
+  }
+  :root[data-theme="midnight"] {
+    --bg: #140f22; --panel: #1d1631; --panel2: #261c3d; --line: #372a55;
+    --fg: #ded6f0; --dim: #968aae; --acc: #8b7bff; --ok: #4fd1a5; --err: #ff6b81; --warn: #f0b429;
+    --accSoft: rgba(139,123,255,0.14); --okSoft: rgba(79,209,165,0.14);
+    --mask: rgba(10,6,20,0.66); --shadow: 0 14px 40px rgba(0,0,0,0.55); --shadowSm: 0 8px 22px rgba(0,0,0,0.42);
+    color-scheme: dark;
+  }
+  :root[data-theme="forest"] {
+    --bg: #0c1310; --panel: #141f1a; --panel2: #1a2a22; --line: #284034;
+    --fg: #d7e6dd; --dim: #8aa398; --acc: #33c98a; --ok: #45d494; --err: #ff7a6b; --warn: #e0b83c;
+    --accSoft: rgba(51,201,138,0.13); --okSoft: rgba(69,212,148,0.14);
+    --mask: rgba(4,10,7,0.62); --shadow: 0 14px 40px rgba(0,0,0,0.50); --shadowSm: 0 8px 22px rgba(0,0,0,0.38);
+    color-scheme: dark;
+  }
+  :root[data-theme="graphite"] {
+    --bg: #16181b; --panel: #1f2226; --panel2: #272b31; --line: #363c44;
+    --fg: #d9dde2; --dim: #8d949d; --acc: #6ea8ff; --ok: #4fc48a; --err: #f2716b; --warn: #e0b04a;
+    --accSoft: rgba(110,168,255,0.12); --okSoft: rgba(79,196,138,0.13);
+    --mask: rgba(8,9,11,0.62); --shadow: 0 14px 40px rgba(0,0,0,0.48); --shadowSm: 0 8px 22px rgba(0,0,0,0.36);
+    color-scheme: dark;
+  }
+  :root[data-theme="light"] {
+    --bg: #f1f4f9; --panel: #ffffff; --panel2: #e9eef6; --line: #d4dbe6;
+    --fg: #1d2430; --dim: #667085; --acc: #2f6fe4; --ok: #17915c; --err: #d64545; --warn: #a8760f;
+    --accSoft: rgba(47,111,228,0.10); --okSoft: rgba(23,145,92,0.12);
+    --mask: rgba(28,38,54,0.38); --shadow: 0 14px 40px rgba(25,40,70,0.18); --shadowSm: 0 8px 22px rgba(25,40,70,0.14);
+    color-scheme: light;
+  }
+  :root[data-theme="contrast"] {
+    --bg: #000000; --panel: #0b0b0b; --panel2: #171717; --line: #5a5a5a;
+    --fg: #ffffff; --dim: #c9c9c9; --acc: #4ea1ff; --ok: #34e08a; --err: #ff6b6b; --warn: #ffcc33;
+    --accSoft: rgba(78,161,255,0.18); --okSoft: rgba(52,224,138,0.18);
+    --mask: rgba(0,0,0,0.75); --shadow: 0 14px 40px rgba(255,255,255,0.10); --shadowSm: 0 8px 22px rgba(255,255,255,0.08);
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--fg); font: 13px/1.5 "Segoe UI", "Microsoft YaHei", sans-serif; height: 100vh; display: flex; flex-direction: column; }
+  /* 根元素 html 必须有底色：WebView2 控件背景默认透明，若 html 透明，重绘时会透出宿主黑窗
+     造成「整窗闪黑」（常见于发短信倒计时等高频重绘场景）。设深色底后 glitch 透出深蓝而非纯黑。 */
+  html { background: var(--bg); }
+  header { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  header .logo { width: 24px; height: 24px; border-radius: 5px; }
+  header h1 { font-size: 14px; font-weight: 600; }
+  header .spacer { flex: 1; }
+  header button { background: var(--panel2); border: 1px solid var(--line); color: var(--fg); padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 12px; }
+  header button:hover { border-color: var(--acc); }
+
+  /* 标签栏 */
+  .tabs { display: flex; gap: 2px; background: var(--panel); border-bottom: 1px solid var(--line); padding: 0 10px; }
+  .tab { padding: 9px 18px; cursor: pointer; color: var(--dim); border-bottom: 2px solid transparent; font-size: 13px; }
+  .tab:hover { color: var(--fg); }
+  .tab.active { color: var(--acc); border-bottom-color: var(--acc); }
+  .tabBarRight { margin-left: auto; display: flex; align-items: center; gap: 6px; padding: 6px 0; }
+
+  main { flex: 1; display: flex; min-height: 0; }
+  .tabPanel { flex: 1; display: none; min-width: 0; min-height: 0; }
+  .tabPanel.active { display: flex; }
+
+  /* 会话 Tab 条（Xshell 风格，运维终端 / 文件传输共用会话列表） */
+  .sessTabs { display: flex; gap: 2px; background: var(--panel); border-bottom: 1px solid var(--line); padding: 4px 8px 0; overflow-x: auto; min-height: 34px; align-items: flex-end; }
+  .sTab { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; background: var(--panel2); border: 1px solid var(--line); border-bottom: none; border-radius: 7px 7px 0 0; cursor: pointer; font-size: 12px; color: var(--dim); white-space: nowrap; }
+  .sTab:hover { color: var(--fg); }
+  .sTab.active { color: var(--fg); background: var(--bg); border-color: var(--acc); }
+  .sTab .sx { color: var(--dim); padding: 0 2px; border-radius: 4px; font-size: 13px; line-height: 1; }
+  .sTab .sx:hover { color: var(--err); background: var(--panel); }
+  .sTab .plus { color: var(--acc); font-weight: 600; }
+  /* 会话 Tab 上的连接状态圆点：绿=已连接 / 黄=重连中 / 红=已断开 */
+  .csdot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: var(--ok); box-shadow: 0 0 0 2px rgba(0,0,0,0.12); }
+  .csdot.warn { background: var(--warn); }
+  .csdot.err { background: var(--err); }
+  .sTabEmpty { color: var(--dim); font-size: 12px; padding: 6px 4px; }
+
+  /* 运维终端标签 */
+  #termPanel { flex-direction: column; }
+  #connBar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  #connBar .ok { color: var(--ok); font-size: 12px; }
+  #connBar .warn { color: var(--warn); font-size: 12px; }
+  #connBar .none { color: var(--dim); font-size: 12px; }
+  /* 「断开/重连当前会话」按钮的紧凑尺寸 */
+  #connBar button { padding: 4px 10px; font-size: 12px; border-radius: 6px; border-width: 1px; border-style: solid; }
+  #connBar button.primary { border-color: var(--acc); }
+  #termWrap { flex: 1; padding: 8px; display: flex; min-height: 0; position: relative; }
+  .sessTerm { flex: 1; display: none; min-width: 0; }
+  .sessTerm.active { display: block; }
+  .termHint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--dim); }
+
+  /* 文件传输（SFTP 双栏）：本地（左）/ 远端（右），复用同一连接会话 */
+  #sftpPanel { flex-direction: column; }
+  .sftpSplit { flex: 1; display: flex; min-height: 0; }
+  .sftpCol { flex: 1; display: flex; flex-direction: column; min-width: 0; border-right: 1px solid var(--line); }
+  .sftpCol:last-child { border-right: none; }
+  .paneTitle { font-weight: 600; color: var(--acc); font-size: 12px; }
+  .sftpHead { display: flex; gap: 4px; padding: 6px; align-items: center; }
+  .sftpHead input { flex: 1; min-width: 60px; }
+  .sftpHead button { padding: 4px 8px; font-size: 11px; flex-shrink: 0; }
+  .fileList { flex: 1; overflow: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 5px 8px; font-size: 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  /* 远端列表列较多（名称/大小/时间/所有者/用户组），长名称与长账号名收缩省略，避免横向溢出 */
+  #fileList td:nth-child(2) { max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
+  #fileList td:nth-child(5), #fileList td:nth-child(6) { max-width: 96px; overflow: hidden; text-overflow: ellipsis; }
+  th { color: var(--dim); position: sticky; top: 0; background: var(--panel); }
+  th.sortable { cursor: pointer; user-select: none; }
+  th.sortable:hover { color: var(--acc); }
+  tbody tr:hover td { background: var(--panel2); }
+  td[data-act] { cursor: pointer; }
+  td.dirname { color: var(--acc); }
+  td .del { color: var(--err); margin-left: 6px; }
+  .sftpOps { display: flex; gap: 4px; padding: 0 6px 6px; }
+  .sftpOps button { flex: 1; padding: 5px; font-size: 11px; }
+  #clipBar { padding: 6px 10px; font-size: 12px; color: var(--dim); border-top: 1px solid var(--line); display: flex; gap: 8px; align-items: center; }
+  #clipBar b { color: var(--acc); }
+  .listHint { color: var(--dim); padding: 16px; text-align: center; }
+  .listErr { color: var(--err); padding: 12px; font-size: 12px; word-break: break-all; }
+  /* 拖拽互传 */
+  .fileList.dropOk { outline: 2px dashed var(--acc); outline-offset: -3px; background: rgba(77,141,255,0.07); }
+  tr[draggable] td[data-act] { cursor: grab; }
+  td[data-act].dropDir { outline: 2px dashed var(--ok); outline-offset: -2px; background: rgba(62,207,142,0.10); }
+  /* SFTP 传输任务栏（底部）：任务状态 / 进度条 / 中止 / 续传 / 重试 / 删除。
+     刻意做成「醒目的底部面板」而不是一行细字：标题栏加底色加高，
+     有任务时任务列表保底 120px、最高 220px——底部区域抬升、
+     中间文件列表（自身带滚动条）相应压缩，任务一眼可见。 */
+  #xferBar { display: flex; gap: 10px; align-items: center; padding: 9px 14px; font-size: 13px;
+        color: var(--fg); background: var(--panel); border-top: 1px solid var(--line); }
+  #xferBar .ttl { font-weight: 700; color: var(--acc); flex-shrink: 0; font-size: 13px; }
+  #xferSummary { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #xferSummary.ok { color: var(--ok); }
+  #xferSummary.err { color: var(--err); }
+  #xferTaskList { max-height: 220px; overflow-y: auto; background: var(--panel); }
+  #xferTaskList:not(:empty) { border-top: 1px solid var(--line); min-height: 120px; }
+  .xRow { display: flex; gap: 8px; align-items: center; padding: 5px 12px; font-size: 12px; border-bottom: 1px solid var(--line); }
+  .xRow:last-child { border-bottom: none; }
+  .xRow .xi { width: 14px; flex-shrink: 0; color: var(--acc); }
+  .xRow.down .xi { color: var(--ok); }
+  .xRow .xn { width: 140px; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .xRow .xprog { flex: 1; min-width: 60px; height: 6px; background: var(--panel2); border-radius: 3px; overflow: hidden; }
+  .xRow .xbar { height: 100%; width: 0; background: var(--acc); transition: width .15s linear; }
+  .xRow.done .xbar { background: var(--ok); }
+  .xRow.failed .xbar { background: var(--err); }
+  .xRow.aborted .xbar { background: var(--warn); }
+  .xRow .xp { width: 40px; text-align: right; flex-shrink: 0; }
+  .xRow .xs { width: 132px; flex-shrink: 0; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .xRow .xst { width: 50px; flex-shrink: 0; }
+  .xRow.done .xst { color: var(--ok); }
+  .xRow.failed .xst { color: var(--err); }
+  .xRow.aborted .xst { color: var(--warn); }
+  .xRow .xb { display: flex; gap: 4px; flex-shrink: 0; }
+  .xRow .xb button { padding: 2px 7px; font-size: 11px; }
+  /* 右键菜单 */
+  #ctxMenu { position: fixed; display: none; z-index: 300; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 4px; min-width: 150px; box-shadow: var(--shadow); }
+  #ctxMenu .mi { padding: 7px 14px; font-size: 12px; cursor: pointer; border-radius: 5px; }
+  #ctxMenu .mi:hover { background: var(--panel2); }
+  #ctxMenu .mi.dis { color: var(--dim); opacity: 0.5; cursor: default; }
+  #ctxMenu .mi.dis:hover { background: none; }
+  #ctxMenu hr { border: none; border-top: 1px solid var(--line); margin: 4px 2px; }
+
+  /* 远程协助标签 */
+  #remotePanel { flex-direction: column; }
+  #remoteMgrBar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  #remoteSessionList { display: flex; gap: 8px; flex-wrap: wrap; }
+  .rsChip { background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; font-size: 12px; cursor: pointer; }
+  .rsChip:hover { border-color: var(--acc); }
+  #remoteFrame { flex: 1; border: none; width: 100%; background: var(--bg); }
+
+  label { display: block; color: var(--dim); font-size: 12px; margin: 8px 0 3px; }
+  input, select, textarea { width: 100%; background: var(--panel2); border: 1px solid var(--line); color: var(--fg); padding: 6px 8px; border-radius: 6px; font-size: 13px; }
+  /* 复选框/单选框必须还原为自身尺寸：上面的 width:100% 会把方框撑满整行，
+     在 flex 行（如设置面板 .aid-row）里表现为「方框被拉宽居中、文字被挤到最右侧」 */
+  input[type="checkbox"], input[type="radio"] { width: auto; height: auto; padding: 0; margin: 0; flex: 0 0 auto; }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--acc); }
+  button.primary { background: var(--acc); color: #fff; border: none; padding: 7px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+  button.primary:hover { filter: brightness(1.1); }
+  button.ghost { background: var(--panel2); border: 1px solid var(--line); color: var(--fg); padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 12px; }
+  button.danger { background: transparent; border: 1px solid var(--err); color: var(--err); padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 12px; }
+  #status { margin-top: 8px; font-size: 12px; min-height: 18px; }
+  #status.ok { color: var(--ok); } #status.err { color: var(--err); }
+
+  /* 模态框 */
+  .modalMask { position: fixed; inset: 0; background: rgba(0,0,0,0.55); display: none; align-items: center; justify-content: center; z-index: 100; }
+  .modalMask.show { display: flex; }
+  .modal { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; width: 720px; max-width: 94vw; max-height: 90vh; overflow: auto; padding: 16px 18px; }
+  .modal h2 { font-size: 15px; margin-bottom: 10px; }
+  .modal .closeX { float: right; cursor: pointer; color: var(--dim); font-size: 18px; }
+  .modal .row { display: flex; gap: 10px; }
+  .modal .row > div { flex: 1; }
+  .modal table { margin-top: 10px; }
+  .modal td .op { color: var(--acc); cursor: pointer; margin-right: 8px; }
+  .modal td .op.del { color: var(--err); }
+  .modal .dim { color: var(--dim); }
+  .modal table.kv td:first-child { color: var(--dim); width: 84px; white-space: nowrap; vertical-align: top; }
+  .modal table.permTbl th, .modal table.permTbl td { text-align: center; }
+  .modal table.permTbl td:first-child, .modal table.permTbl th:first-child { text-align: left; }
+  .modal .permTbl label { cursor: pointer; }
+  .modal .permTbl input { margin-right: 3px; vertical-align: middle; }
+
+  /* ============ 帮助菜单（顶栏右上「❓ 帮助」下拉）+ 图文帮助面板 ============ */
+  .helpWrap { position: relative; display: inline-flex; }
+  .helpMenu { position: absolute; top: calc(100% + 6px); right: 0; min-width: 188px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 5px; box-shadow: var(--shadow); z-index: 410; display: none; }
+  .helpMenu.show { display: block; }
+  .helpMenuItem { padding: 8px 10px; border-radius: 6px; cursor: pointer; font-size: 13px; color: var(--fg); white-space: nowrap; }
+  .helpMenuItem:hover { background: var(--accSoft); color: var(--acc); }
+
+  .helpBox { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; width: 960px; max-width: 96vw; height: 88vh; max-height: 88vh; display: flex; flex-direction: column; overflow: hidden; padding: 0; }
+  .helpHead { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  .helpTitle { font-size: 15px; font-weight: 600; color: var(--fg); }
+  .helpHead input { flex: 1; max-width: 280px; margin-left: auto; }
+  .helpHead .closeX { float: none; flex-shrink: 0; font-size: 22px; line-height: 1; padding: 0 6px; color: var(--dim); }
+  .helpHead .closeX:hover { color: var(--fg); }
+  .helpBody { flex: 1; display: flex; min-height: 0; }
+  .helpNav { width: 188px; flex-shrink: 0; border-right: 1px solid var(--line); padding: 10px 8px; overflow: auto; background: var(--panel2); }
+  .helpNav a { display: block; padding: 9px 11px; border-radius: 7px; cursor: pointer; font-size: 13px; color: var(--dim); text-decoration: none; }
+  .helpNav a:hover { background: var(--panel); color: var(--fg); }
+  .helpNav a.active { background: var(--accSoft); color: var(--acc); font-weight: 600; }
+  .helpContent { flex: 1; overflow: auto; padding: 18px 22px 40px; }
+  .helpSec { margin-bottom: 30px; scroll-margin-top: 10px; }
+  .helpSec h3 { font-size: 16px; margin: 4px 0 6px; color: var(--acc); display: flex; align-items: center; gap: 8px; }
+  .helpSec h4 { font-size: 13px; margin: 16px 0 6px; color: var(--fg); }
+  .helpSec p { color: var(--fg); line-height: 1.75; margin: 6px 0; }
+  .helpSec ul { margin: 6px 0 6px 4px; padding-left: 18px; }
+  .helpSec li { line-height: 1.8; color: var(--fg); }
+  .helpSec .tip { background: var(--accSoft); border-left: 3px solid var(--acc); border-radius: 8px; padding: 8px 12px; margin: 10px 0; color: var(--fg); font-size: 12.5px; line-height: 1.7; }
+  .helpSec .warn { background: rgba(240,180,41,0.12); border-left: 3px solid var(--warn); border-radius: 8px; padding: 8px 12px; margin: 10px 0; color: var(--fg); font-size: 12.5px; line-height: 1.7; }
+  .helpFig { width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; margin: 12px 0; padding: 8px; }
+  .helpSec table.kv { width: 100%; border-collapse: collapse; margin: 10px 0; }
+  .helpSec table.kv th, .helpSec table.kv td { text-align: left; padding: 7px 10px; font-size: 12.5px; border-bottom: 1px solid var(--line); }
+  .helpSec table.kv th { color: var(--dim); font-weight: 600; white-space: nowrap; width: 150px; }
+  .helpSec table.kv td kbd { background: var(--panel2); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 1px 7px; font-family: Consolas, monospace; font-size: 12px; color: var(--fg); }
+  .helpSec .muted { color: var(--dim); font-size: 12px; }
+  .hint { color: var(--dim); font-size: 12px; }
+  .hint.err { color: var(--err); }
+  .hint.warn { color: var(--warn); }
+  .link { color: var(--acc); cursor: pointer; text-decoration: underline dotted; }
+  .auditRow { display: flex; gap: 10px; padding: 5px 8px; border-bottom: 1px solid var(--line); font-size: 12px; }
+  .auditRow .t { color: var(--acc); width: 90px; flex-shrink: 0; }
+  .auditRow .ts { color: var(--dim); width: 160px; flex-shrink: 0; }
+  .auditRow .r { width: 50px; flex-shrink: 0; }
+  .auditRow .r.error { color: var(--err); }
+  .auditRow .r.ok { color: var(--ok); }
+  #auditList { max-height: 50vh; overflow: auto; }
+  input[type=file] { display: none; }
+
+  /* ============ 界面风格卡片（#styleList 为渲染容器） ============ */
+  header button.on { border-color: var(--acc); color: var(--acc); background: var(--accSoft); }
+  #styleList { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .spCard { display: flex; align-items: center; gap: 9px; padding: 8px; border: 1px solid var(--line);
+    border-radius: 9px; cursor: pointer; background: var(--panel2); transition: border-color .12s, transform .12s; }
+  .spCard:hover { border-color: var(--acc); transform: translateY(-1px); }
+  .spCard.cur { border-color: var(--acc); box-shadow: inset 0 0 0 1px var(--acc); }
+  .spCard .sw { width: 30px; height: 30px; border-radius: 7px; border: 1px solid var(--line); flex-shrink: 0;
+    overflow: hidden; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+  .spCard .sw i { display: block; }
+  .spCard .spName { font-size: 12px; }
+  .spCard .spSub { font-size: 10px; color: var(--dim); }
+  .spCard.cur .spName::after { content: ' ✓'; color: var(--acc); }
+
+  /* ============ 轻提示（toast）：右下角堆叠，不再使用系统原生弹窗 ============ */
+  #toasts { position: fixed; right: 16px; bottom: 16px; z-index: 400; display: flex; flex-direction: column;
+    gap: 8px; align-items: flex-end; pointer-events: none; max-width: min(360px, calc(100vw - 32px)); }
+  .toast { pointer-events: auto; display: flex; gap: 9px; align-items: flex-start; min-width: 220px; max-width: 100%;
+    background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--acc); border-radius: 10px;
+    padding: 9px 10px; box-shadow: var(--shadowSm); animation: toastIn .18s ease-out; }
+  .toast.out { animation: toastOut .16s ease-in forwards; }
+  @keyframes toastIn { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: none; } }
+  @keyframes toastOut { to { opacity: 0; transform: translateX(18px); } }
+  .toast .ti { flex-shrink: 0; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
+    font-size: 11px; font-weight: 700; color: #fff; background: var(--acc); margin-top: 1px; }
+  .toast .tBody { flex: 1; min-width: 0; }
+  .toast .tTitle { font-size: 12px; font-weight: 600; margin-bottom: 2px; }
+  .toast .tMsg { font-size: 12px; color: var(--fg); word-break: break-word; line-height: 1.45; }
+  .toast .tMsg.dimOnly { color: var(--dim); }
+  .toast .tx { flex-shrink: 0; color: var(--dim); cursor: pointer; font-size: 14px; line-height: 1; padding: 0 2px; }
+  .toast .tx:hover { color: var(--fg); }
+  .toast.ok { border-left-color: var(--ok); } .toast.ok .ti { background: var(--ok); }
+  .toast.err { border-left-color: var(--err); } .toast.err .ti { background: var(--err); }
+  .toast.warn { border-left-color: var(--warn); } .toast.warn .ti { background: var(--warn); }
+  .toast.info .ti { background: var(--acc); }
+
+  /* ============ 应用内对话框（替代 confirm/alert/prompt） ============ */
+  #dlgModal .dlgBox { width: 460px; padding: 0; overflow: hidden; }
+  #dlgModal .dlgTop { display: flex; gap: 10px; align-items: center; padding: 14px 16px 6px; }
+  #dlgModal .dlgIcon { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+    font-size: 14px; font-weight: 700; color: #fff; background: var(--acc); flex-shrink: 0; }
+  #dlgModal.warn .dlgIcon { background: var(--warn); }
+  #dlgModal.err .dlgIcon { background: var(--err); }
+  #dlgModal.ok .dlgIcon { background: var(--ok); }
+  #dlgModal h2 { font-size: 14px; margin: 0; }
+  #dlgModal .dlgMsg { padding: 4px 16px 0; font-size: 13px; color: var(--fg); line-height: 1.6; white-space: pre-wrap; word-break: break-word; max-height: 42vh; overflow: auto; }
+  #dlgModal .dlgList { margin: 8px 16px 0; max-height: 30vh; overflow: auto; background: var(--panel2);
+    border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 12px;
+    font-family: Consolas, "Courier New", monospace; }
+  #dlgModal .dlgList div { padding: 2px 0; border-bottom: 1px dashed var(--line); }
+  #dlgModal .dlgList div:last-child { border-bottom: none; }
+  #dlgModal .dlgList .more { color: var(--dim); }
+  #dlgModal .dlgInputWrap { padding: 10px 16px 0; }
+  #dlgModal .dlgFoot { display: flex; gap: 8px; align-items: center; padding: 14px 16px; }
+  #dlgModal .dlgFoot .spacer { flex: 1; }
+  #dlgModal .dlgFoot .hint { font-size: 11px; }
+
+</style>
+<script>
+// 尽早应用上次选择的界面风格（仅读本地缓存），避免启动瞬间闪回默认配色；
+// 权威值稍后由 /api/settings 同步（见 loadSettings）。
+try { var _th = localStorage.getItem('123go.theme'); if (_th) document.documentElement.setAttribute('data-theme', _th); } catch (e) {}
+</script>
+</head>
+<body>
+<header>
+  <img class="logo" src="/icon.png" alt="logo">
+  <h1>open123go 运维助手</h1>
+  <div class="spacer"></div>
+  <button id="connMgrBtn">连接会话管理</button>
+  <button id="remoteMgrBtn">远程会话管理</button>
+  <button id="auditBtn">审计日志</button>
+      <span class="helpWrap">
+        <button id="helpBtn" title="使用帮助（图文）">❓ 帮助</button>
+        <div id="helpMenu" class="helpMenu">
+          <div class="helpMenuItem" data-sec="start">🚀 快速上手</div>
+          <div class="helpMenuItem" data-sec="shortcuts">⌨️ 快捷键一览</div>
+          <div class="helpMenuItem" data-sec="ssh">📡 运维终端（SSH）</div>
+          <div class="helpMenuItem" data-sec="sftp">📂 文件传输（SFTP）</div>
+          <div class="helpMenuItem" data-sec="remote">🖥️ 远程协助</div>
+          <div class="helpMenuItem" data-sec="faq">❓ 常见问题</div>
+        </div>
+      </span>
+</header>
+
+
+<div class="tabs">
+  <div class="tab active" data-tab="term">运维终端</div>
+  <div class="tab" data-tab="sftp">文件传输</div>
+  <div class="tab" data-tab="remote">远程协助</div>
+  <div class="tabBarRight">
+    <span id="activeConnInfo" class="hint">未连接</span>
+  </div>
+</div>
+
+<main>
+  <!-- 运维终端：多会话 Tab（Xshell 风格） -->
+  <section class="tabPanel active" id="termPanel">
+    <div class="sessTabs" id="sshTabBar"></div>
+    <div id="connBar">
+      <span id="connStatus" class="none">尚未建立连接，请点会话栏「＋」或「连接会话管理」新建会话</span>
+      <span class="spacer" style="flex:1"></span>
+      <button class="danger" id="disconnectBtn" style="display:none">断开当前会话</button>
+    </div>
+    <div id="termWrap"><div class="termHint" id="termHint">暂无会话，点上方「＋」新建连接</div></div>
+  </section>
+
+  <!-- 文件传输（SFTP 双栏） -->
+  <section class="tabPanel" id="sftpPanel">
+    <div class="sessTabs" id="sftpTabBar"></div>
+    <div class="sftpSplit">
+      <!-- 本地文件（操作员本机，独立于远程会话） -->
+      <div class="sftpCol">
+        <div class="sftpHead">
+          <span class="paneTitle">本地</span>
+          <input id="localPath" placeholder="本地目录">
+          <button class="ghost" id="localGoBtn">前往</button>
+          <button class="ghost" id="localUpBtn">上级</button>
+          <button class="ghost" id="localRefreshBtn">刷新</button>
+        </div>
+        <div id="localList" class="fileList"><div class="listHint">加载中…</div></div>
+        <div class="sftpOps">
+          <button class="ghost" id="localPickBtn">选择文件上传到远端</button>
+          <button class="ghost" id="pasteLocalBtn">粘贴到本地</button>
+          <button class="ghost" id="localDelSelBtn">删除选中</button>
+        </div>
+      </div>
+      <!-- 远端文件（当前选中的连接会话） -->
+      <div class="sftpCol">
+        <div class="sftpHead">
+          <span class="paneTitle">远端</span>
+          <input id="sftpPath" placeholder="/">
+          <button class="ghost" id="goBtn">前往</button>
+          <button class="ghost" id="upBtn">上级</button>
+          <button class="ghost" id="refreshBtn">刷新</button>
+        </div>
+        <div id="fileList" class="fileList"><div class="listHint">请先建立 SSH 连接</div></div>
+        <div id="clipBar"><span id="clipInfo">剪贴板：空</span><span class="spacer" style="flex:1"></span><button class="ghost" id="clipClearBtn" style="padding:3px 8px;font-size:11px">清空</button></div>
+      </div>
+    </div>
+    <input type="file" id="fileInput" multiple>
+    <!-- 传输任务栏：显示上传/下载任务状态，支持中止 / 续传 / 重试 / 删除，完成后自动移除 -->
+    <div id="xferBar">
+      <span class="ttl">传输任务</span>
+      <span id="xferSummary">提示：左右两栏可直接拖拽互传 —— 本地→远端=上传，远端→本地=下载</span>
+      <button class="ghost" id="xferClearBtn" style="padding:3px 8px;font-size:11px;flex-shrink:0">清除已结束</button>
+    </div>
+    <div id="xferTaskList"></div>
+  </section>
+
+  <!-- 远程协助 -->
+  <section class="tabPanel" id="remotePanel">
+    <div id="remoteMgrBar">
+      <span class="hint">远程协助会话（书签）：</span>
+      <div id="remoteSessionList"></div>
+      <span class="spacer" style="flex:1"></span>
+      <button class="ghost" id="remoteWinBtn" title="在独立窗口里打开：可缩放、可最大化、可拖到副屏">⧉ 独立窗口</button>
+      <button class="ghost" id="remoteMgrBtn2">管理远程会话</button>
+    </div>
+    <iframe id="remoteFrame"></iframe>
+  </section>
+
+
+</main>
+
+<!-- 连接会话管理 模态框 -->
+<div class="modalMask" id="connModal">
+  <div class="modal">
+    <span class="closeX" data-close="connModal">&times;</span>
+    <h2>连接会话管理（SSH / SFTP 书签）</h2>
+    <div id="secHint" class="hint" style="margin:-4px 0 8px"></div>
+    <table id="connTable">
+      <tr><th>名称</th><th>主机</th><th>端口</th><th>用户</th><th>凭据</th><th>操作</th></tr>
+    </table>
+    <hr style="border-color:var(--line);margin:12px 0">
+    <h2 id="connFormTitle">新建连接会话</h2>
+    <div class="row">
+      <div><label>名称（书签名）</label><input id="cName" placeholder="例如 生产-Web1"></div>
+      <div><label>主机</label><input id="cHost" placeholder="例如 192.168.1.10"></div>
+    </div>
+    <div class="row">
+      <div><label>端口</label><input id="cPort" type="number" value="22"></div>
+      <div><label>用户名</label><input id="cUser" value="root"></div>
+    </div>
+    <div class="row">
+      <div><label>认证方式</label>
+        <select id="cAuth"><option value="password">密码</option><option value="key">私钥</option></select></div>
+      <div id="cPwdWrap"><label>密码 <span id="cPwdState" class="hint"></span></label><input id="cPwd" type="password" autocomplete="new-password"></div>
+    </div>
+    <div id="cKeyWrap" style="display:none"><label>私钥（PEM） <span id="cKeyState" class="hint"></span></label><textarea id="cKey" rows="3" placeholder="粘贴私钥内容（已保存时留空则不修改）"></textarea></div>
+    <div class="row">
+      <div><label>代理类型</label>
+        <select id="cProxyType"><option value="none">不使用代理</option><option value="socks5">SOCKS5</option><option value="http">HTTP</option><option value="https">HTTPS</option></select></div>
+      <div id="cProxyAddrWrap" style="display:none"><label>代理地址</label><input id="cProxyAddr" placeholder="127.0.0.1:1080"></div>
+    </div>
+    <div class="row" id="cProxyCredWrap" style="display:none">
+      <div><label>代理用户（可选）</label><input id="cProxyUser"></div>
+      <div><label>代理密码（可选） <span id="cProxyPassState" class="hint"></span></label><input id="cProxyPass" type="password" autocomplete="new-password"></div>
+    </div>
+    <div style="margin-top:12px;display:flex;gap:8px;align-items:center">
+      <button class="primary" id="connSaveBtn">保存</button>
+      <button class="primary" id="connSaveAndConnectBtn">保存并连接</button>
+      <button class="ghost" id="connResetBtn">清空表单</button>
+      <span class="link" id="connClearSecBtn" style="display:none">清除已保存凭据</span>
+      <span class="spacer" style="flex:1"></span>
+      <span id="connFormMsg" class="hint"></span>
+    </div>
+  </div>
+</div>
+
+<!-- 远程会话管理 模态框 -->
+<div class="modalMask" id="remoteModal">
+  <div class="modal">
+    <span class="closeX" data-close="remoteModal">&times;</span>
+    <h2>远程协助会话管理（书签）</h2>
+    <table id="remoteTable">
+      <!-- 中继/信令地址在「远程协助 → 信令设置」统一配置，书签不再记录与填写（字段保留仅兼容旧数据） -->
+      <tr><th>名称</th><th>角色</th><th>机器码/会话ID</th><th>操作</th></tr>
+    </table>
+    <hr style="border-color:var(--line);margin:12px 0">
+    <h2 id="remoteFormTitle">新建远程会话</h2>
+    <div class="row">
+      <div><label>名称</label><input id="rName" placeholder="例如 客户A-桌面"></div>
+      <!-- 信令/中继地址在「远程协助 → 信令设置」统一配置（rdcli.signal_url），书签无需填写 -->
+    </div>
+    <div class="row">
+      <div><label>角色</label>
+        <select id="rRole"><option value="host">受助机（被控）</option><option value="viewer">操作员（控制端）</option></select></div>
+    </div>
+    <div class="row">
+      <div><label>机器码</label><input id="rMachineCode" placeholder="受助机机器码（操作员侧填；受助机侧可空）"></div>
+      <div><label>会话ID</label><input id="rSessionId" placeholder="受助机会话 ID（临时，失效需重填）"></div>
+    </div>
+    <div><label>备注</label><textarea id="rNote" rows="2" placeholder="可选"></textarea></div>
+    <div style="margin-top:12px;display:flex;gap:8px">
+      <button class="primary" id="remoteSaveBtn">保存</button>
+      <button class="ghost" id="remoteResetBtn">清空表单</button>
+      <span class="spacer" style="flex:1"></span>
+      <span id="remoteFormMsg" class="hint"></span>
+    </div>
+  </div>
+</div>
+
+<!-- 审计日志 模态框 -->
+<div class="modalMask" id="auditModal">
+  <div class="modal">
+    <span class="closeX" data-close="auditModal">&times;</span>
+    <h2>运维审计日志（本地）</h2>
+    <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px">
+      <select id="auditType">
+        <option value="">全部类型</option>
+        <option value="connect">连接</option>
+        <option value="disconnect">断开</option>
+        <option value="upload">上传</option>
+        <option value="download">下载</option>
+        <option value="delete">删除</option>
+        <option value="mkdir">建目录</option>
+        <option value="rdcli_share">屏幕协助-受助机开始共享</option>
+        <option value="rdcli_share_stop">屏幕协助-受助机停止共享</option>
+        <option value="remote_file_host">文件传输-共享目录</option>
+      </select>
+      <button class="ghost" id="auditRefresh">刷新</button>
+      <button class="danger" id="auditClear">清空</button>
+      <span class="spacer" style="flex:1"></span>
+      <span class="hint" id="auditCount"></span>
+    </div>
+    <div id="auditList"></div>
+  </div>
+</div>
+
+<!-- 远端对象属性 模态框（查看属性 + 修改权限 r/w/x） -->
+<div class="modalMask" id="propModal">
+  <div class="modal" style="width:540px">
+    <span class="closeX" data-close="propModal">&times;</span>
+    <h2 id="propTitle">属性</h2>
+    <div id="propBody"></div>
+    <div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end">
+      <span class="hint" id="propHint" style="flex:1;align-self:center"></span>
+      <button class="ghost" data-close="propModal">关闭</button>
+      <button class="ok" id="propApply">应用权限</button>
+    </div>
+  </div>
+</div>
+
+<!-- 远端「文本打开」模态框：不落盘快速查看远端文本文件（只读） -->
+<div class="modalMask" id="textModal">
+  <div class="modal" style="width:900px;height:86vh;display:flex;flex-direction:column">
+    <span class="closeX" data-close="textModal">&times;</span>
+    <h2 id="textTitle" style="margin-bottom:4px">文本打开</h2>
+    <div class="hint" id="textMeta" style="margin:0 0 8px"></div>
+    <pre id="textView" style="flex:1;overflow:auto;margin:0;padding:10px 12px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;line-height:1.5;white-space:pre-wrap;word-break:break-all;user-select:text"></pre>
+    <div style="margin-top:10px;display:flex;gap:8px;justify-content:flex-end">
+      <span class="hint" id="textHint" style="flex:1;align-self:center"></span>
+      <button class="ghost" id="textCopyBtn">复制全文</button>
+      <button class="ghost" data-close="textModal">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- 应用内对话框（替代系统原生 confirm / alert / prompt：原生弹窗总在界面上部且带「来源」字样） -->
+<div class="modalMask" id="dlgModal">
+  <div class="modal dlgBox">
+    <div class="dlgTop"><span class="dlgIcon" id="dlgIcon">?</span><h2 id="dlgTitle">确认</h2></div>
+    <div class="dlgMsg" id="dlgMsg"></div>
+    <div class="dlgList" id="dlgList" style="display:none"></div>
+    <div class="dlgInputWrap" id="dlgInputWrap" style="display:none">
+      <label id="dlgLabel"></label><input id="dlgInput" autocomplete="off">
+    </div>
+    <div class="dlgFoot">
+      <span class="hint" id="dlgHint"></span>
+      <span class="spacer"></span>
+      <button class="ghost" id="dlgCancel">取消</button>
+      <button class="primary" id="dlgOk">确定</button>
+    </div>
+  </div>
+</div>
+
+<div class="modalMask" id="helpModal">
+  <div class="helpBox">
+    <div class="helpHead">
+      <div class="helpTitle">📘 open123go 运维助手 · 使用帮助</div>
+      <input id="helpSearch" placeholder="🔍 搜索帮助（如：粘贴 / 重连 / 权限）">
+      <span class="closeX" data-close="helpModal" title="关闭 (Esc)">&times;</span>
+    </div>
+    <div class="helpBody">
+      <nav class="helpNav" id="helpNav">
+        <a data-sec="start" class="active">🚀 快速上手</a>
+        <a data-sec="shortcuts">⌨️ 快捷键一览</a>
+        <a data-sec="ssh">📡 运维终端（SSH）</a>
+        <a data-sec="sftp">📂 文件传输（SFTP）</a>
+        <a data-sec="remote">🖥️ 远程协助</a>
+        <a data-sec="faq">❓ 常见问题</a>
+      </nav>
+      <div class="helpContent" id="helpContent">
+
+        <!-- ① 快速上手 -->
+        <section class="helpSec" id="sec-start">
+          <h3>🚀 快速上手</h3>
+          <p>123go 是一款纯 Go 编写的跨平台运维助手，集 <b>SSH 终端</b>、<b>SFTP 文件传输</b>、<b>远程协助</b> 于一体，可替代 xshell / 向日葵 等专业工具。主界面布局如下：</p>
+          <svg viewBox="0 0 680 214" class="helpFig" role="img" aria-label="主界面布局示意图">
+            <rect x="8" y="8" width="664" height="30" rx="8" fill="var(--panel2)" stroke="var(--line)"/>
+            <circle cx="28" cy="23" r="8" fill="var(--acc)"/>
+            <text x="44" y="27" fill="var(--fg)" font-size="13" font-weight="600">open123go 运维助手</text>
+            <rect x="338" y="14" width="104" height="18" rx="5" fill="var(--bg)" stroke="var(--line)"/>
+            <text x="346" y="27" fill="var(--dim)" font-size="10">连接/远程/审计…</text>
+            <rect x="516" y="14" width="60" height="18" rx="5" fill="var(--accSoft)" stroke="var(--acc)"/>
+            <text x="524" y="27" fill="var(--acc)" font-size="10">❓ 帮助</text>
+            <rect x="8" y="44" width="664" height="24" rx="6" fill="var(--panel2)" stroke="var(--line)"/>
+            <text x="20" y="60" fill="var(--acc)" font-size="12" font-weight="600">运维终端</text>
+            <text x="92" y="60" fill="var(--dim)" font-size="12">文件传输</text>
+            <text x="164" y="60" fill="var(--dim)" font-size="12">远程协助</text>
+            <rect x="8" y="74" width="664" height="22" rx="6" fill="var(--bg)" stroke="var(--line)"/>
+            <text x="16" y="89" fill="var(--acc)" font-size="13" font-weight="700">＋</text>
+            <circle cx="36" cy="85" r="4" fill="var(--ok)"/>
+            <text x="46" y="89" fill="var(--fg)" font-size="11">生产-Web1</text>
+            <circle cx="142" cy="85" r="4" fill="var(--warn)"/>
+            <text x="152" y="89" fill="var(--dim)" font-size="11">测试-DB（重连中）</text>
+            <rect x="8" y="102" width="664" height="20" rx="6" fill="var(--panel2)" stroke="var(--line)"/>
+            <text x="16" y="116" fill="var(--ok)" font-size="11">● 已连接</text>
+            <rect x="612" y="107" width="52" height="13" rx="4" fill="var(--bg)" stroke="var(--line)"/>
+            <text x="618" y="117" fill="var(--err)" font-size="9">断开</text>
+            <rect x="8" y="128" width="664" height="80" rx="6" fill="#0b0f17" stroke="var(--line)"/>
+            <text x="20" y="150" fill="var(--ok)" font-size="11" font-family="Consolas,monospace">root@web1:~#</text>
+            <text x="120" y="150" fill="var(--fg)" font-size="11" font-family="Consolas,monospace">systemctl status nginx</text>
+            <text x="20" y="168" fill="var(--dim)" font-size="10" font-family="Consolas,monospace">● nginx.service - A high performance web server</text>
+            <text x="20" y="184" fill="var(--dim)" font-size="10" font-family="Consolas,monospace">   Active: active (running) since ...</text>
+            <text x="20" y="200" fill="var(--ok)" font-size="11" font-family="Consolas,monospace">root@web1:~#</text>
+            <rect x="118" y="192" width="7" height="12" fill="var(--ok)"/>
+          </svg>
+          <ul>
+            <li><b>① 顶栏</b>：连接会话管理 / 远程会话管理 / 审计日志 / ❓ 帮助。</li>
+            <li><b>② 功能标签</b>：运维终端、文件传输、远程协助，点击切换。</li>
+            <li><b>③ 会话标签</b>（Xshell 风格）：一个服务器一个标签，圆点表示连接状态（绿=已连 / 黄=重连中 / 红=已断开）。</li>
+            <li><b>④ 终端</b>：直接输入命令；上方工具条可「断开/重连当前会话」。</li>
+          </ul>
+          <h4>三步连上服务器</h4>
+          <svg viewBox="0 0 680 130" class="helpFig" role="img" aria-label="连接三步流程">
+            <rect x="10" y="32" width="190" height="66" rx="10" fill="var(--panel2)" stroke="var(--acc)"/>
+            <text x="24" y="56" fill="var(--fg)" font-size="13" font-weight="600">① 连接会话管理</text>
+            <text x="24" y="74" fill="var(--dim)" font-size="10.5">新建书签：主机 / 端口 /</text>
+            <text x="24" y="88" fill="var(--dim)" font-size="10.5">用户 / 密码或私钥</text>
+            <path d="M204 65 H236" stroke="var(--acc)" stroke-width="2" marker-end="url(#ah)"/>
+            <rect x="244" y="32" width="190" height="66" rx="10" fill="var(--panel2)" stroke="var(--acc)"/>
+            <text x="258" y="56" fill="var(--fg)" font-size="13" font-weight="600">② 会话栏 ＋</text>
+            <text x="258" y="74" fill="var(--dim)" font-size="10.5">选书签一键连接</text>
+            <text x="258" y="88" fill="var(--dim)" font-size="10.5">支持 SOCKS5/HTTP 代理</text>
+            <path d="M438 65 H470" stroke="var(--acc)" stroke-width="2" marker-end="url(#ah)"/>
+            <rect x="478" y="32" width="190" height="66" rx="10" fill="var(--accSoft)" stroke="var(--ok)"/>
+            <text x="492" y="56" fill="var(--fg)" font-size="13" font-weight="600">③ 终端 + 自愈</text>
+            <text x="492" y="74" fill="var(--dim)" font-size="10.5">直接输命令</text>
+            <text x="492" y="88" fill="var(--ok)" font-size="10.5">断线自动重连</text>
+            <defs><marker id="ah" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 Z" fill="var(--acc)"/></marker></defs>
+          </svg>
+          <div class="tip">💡 书签凭据在本地加密保存（Windows DPAPI / 0600 密钥文件 / 口令派生），下次连接免填密码，且不会上传到任何服务器。</div>
+        </section>
+
+        <!-- ② 快捷键 -->
+        <section class="helpSec" id="sec-shortcuts">
+          <h3>⌨️ 快捷键一览</h3>
+          <h4>运维终端</h4>
+          <table class="kv">
+            <tr><th><kbd>Ctrl</kbd>+<kbd>V</kbd> / <kbd>Cmd</kbd>+<kbd>V</kbd></th><td>粘贴（系统剪贴板文本送入远端）</td></tr>
+            <tr><th><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd></th><td>复制当前选中的终端文本</td></tr>
+            <tr><th><kbd>Shift</kbd>+<kbd>Insert</kbd></th><td>粘贴（原生手势，Linux 无需剪贴板工具）</td></tr>
+            <tr><th>鼠标中键</th><td>粘贴（X11 习惯）</td></tr>
+            <tr><th>选中文本</th><td>松开鼠标即自动复制到系统剪贴板</td></tr>
+          </table>
+          <h4>文件传输（SFTP）</h4>
+          <table class="kv">
+            <tr><th><kbd>Ctrl</kbd>+<kbd>V</kbd></th><td>在文件页触发粘贴：远端面板优先上传系统文件，否则粘贴程序内剪贴板；本地面板为「本机内复制」</td></tr>
+            <tr><th>鼠标拖拽</th><td>把本地文件拖入远端列表即上传</td></tr>
+            <tr><th>勾选 + 右键</th><td>文本打开 / 复制 / 剪切 / 粘贴 / 删除 / 刷新 / 属性(改权限)</td></tr>
+          </table>
+        </section>
+
+        <!-- ③ SSH -->
+        <section class="helpSec" id="sec-ssh">
+          <h3>📡 运维终端（SSH）</h3>
+          <p>基于 SSH 的多会话终端，一台服务器一个标签，可同时开多个连接互不干扰。</p>
+          <ul>
+            <li><b>多会话标签</b>：点会话栏「＋」从书签连，或「连接会话管理」新建 / 编辑书签；支持密码与私钥（PEM）两种认证，以及 SOCKS5 / HTTP / HTTPS 代理。</li>
+            <li><b>连接状态圆点</b>：<span style="color:var(--ok)">● 绿</span> 已连接 · <span style="color:var(--warn)">● 黄</span> 重连中 · <span style="color:var(--err)">● 红</span> 已断开。</li>
+            <li><b>断线自愈</b>：每 5 秒发送保活探测，失败自动重连；连续失败 5 次才显示「已断开」。窗口未关会持续重试，无需手动重连。</li>
+            <li><b>一键重连</b>：会话断开后，工具条按钮由红色「断开当前会话」变为蓝色「重连会话」，点一下用原参数新开连接。</li>
+            <li><b>凭据加密</b>：密码 / 私钥本地加密存储（DPAPI / 密钥文件 / 口令派生），首次保存后下次免填。</li>
+            <li><b>运维审计</b>：连接、断开、上传、下载、删除、建目录等操作写入本地审计日志（顶栏「审计日志」可查）。</li>
+          </ul>
+          <div class="warn">⚠ 首次连接会校验服务器指纹（known_hosts）。指纹变更会提示，谨防中间人攻击；如确为服务器重装，请先清理旧指纹再连。</div>
+        </section>
+
+        <!-- ④ SFTP -->
+        <section class="helpSec" id="sec-sftp">
+          <h3>📂 文件传输（SFTP）</h3>
+          <p>与当前 SSH 会话共用一条连接，左侧本机、右侧服务器，双栏可视传输。</p>
+          <svg viewBox="0 0 680 168" class="helpFig" role="img" aria-label="SFTP 双栏示意图">
+            <rect x="10" y="14" width="300" height="138" rx="10" fill="var(--panel2)" stroke="var(--line)"/>
+            <text x="22" y="36" fill="var(--acc)" font-size="13" font-weight="600">📁 本地（操作员本机）</text>
+            <line x1="10" y1="46" x2="310" y2="46" stroke="var(--line)"/>
+            <text x="22" y="68" fill="var(--fg)" font-size="11">▸ app/</text>
+            <text x="22" y="86" fill="var(--fg)" font-size="11">▸ config.yaml</text>
+            <text x="22" y="104" fill="var(--fg)" font-size="11">▸ deploy.sh</text>
+            <text x="22" y="128" fill="var(--dim)" font-size="10">右键：复制 / 剪切 / 粘贴 / 删除 / 刷新</text>
+            <rect x="370" y="14" width="300" height="138" rx="10" fill="var(--panel2)" stroke="var(--line)"/>
+            <text x="382" y="36" fill="var(--acc)" font-size="13" font-weight="600">🖥️ 远端（服务器）</text>
+            <line x1="370" y1="46" x2="670" y2="46" stroke="var(--line)"/>
+            <text x="382" y="68" fill="var(--fg)" font-size="11">▸ /var/www/</text>
+            <text x="382" y="86" fill="var(--fg)" font-size="11">▸ nginx.conf</text>
+            <text x="382" y="104" fill="var(--fg)" font-size="11">▸ logs/</text>
+            <text x="382" y="128" fill="var(--dim)" font-size="10">右键：新建目录 / 属性(改权限)</text>
+            <path d="M322 78 H366" stroke="var(--ok)" stroke-width="2" marker-end="url(#up)"/>
+            <text x="322" y="72" fill="var(--ok)" font-size="10">上传↑</text>
+            <path d="M366 104 H322" stroke="var(--acc)" stroke-width="2" marker-end="url(#dn)"/>
+            <text x="322" y="118" fill="var(--acc)" font-size="10">下载↓</text>
+            <defs>
+              <marker id="up" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 Z" fill="var(--ok)"/></marker>
+              <marker id="dn" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 Z" fill="var(--acc)"/></marker>
+            </defs>
+          </svg>
+          <ul>
+            <li><b>上传</b>：「选择文件上传到远端」按钮、把文件拖入远端列表、或右键「粘贴系统文件」。</li>
+            <li><b>下载</b>：勾选远端文件 / 目录，点右键「下载」到本机。</li>
+            <li><b>文本打开</b>：右键远端文件「文本打开」，不落盘直接查看配置 / 日志等文本（只读，最多前 2 MiB；二进制文件会提示改用下载）。</li>
+            <li><b>程序内剪贴板</b>：跨会话复制 / 剪切——远端→远端为服务器内移动，远端→本机为下载，本机→本机为本地复制。</li>
+            <li><b>改权限</b>：右键文件「属性」可修改 r/w/x（所有者 / 用户组 / 其他），权限目录按「内容写完深→浅」顺序恢复。</li>
+          </ul>
+        </section>
+
+        <!-- ⑤ 远程协助 -->
+        <section class="helpSec" id="sec-remote">
+          <h3>🖥️ 远程协助</h3>
+          <p>屏幕协助 + 文件互传，两端都装 123go 即可按机器码 / 会话 ID 配对。</p>
+          <svg viewBox="0 0 680 168" class="helpFig" role="img" aria-label="远程协助连接拓扑">
+            <rect x="20" y="56" width="150" height="60" rx="10" fill="var(--panel2)" stroke="var(--acc)"/>
+            <text x="40" y="82" fill="var(--fg)" font-size="12" font-weight="600">🧑‍💻 操作员</text>
+            <text x="40" y="100" fill="var(--dim)" font-size="10">控制端 / 看屏幕</text>
+            <rect x="265" y="22" width="150" height="48" rx="10" fill="var(--accSoft)" stroke="var(--ok)"/>
+            <text x="285" y="44" fill="var(--ok)" font-size="11" font-weight="600">P2P 直连</text>
+            <text x="285" y="60" fill="var(--dim)" font-size="9.5">同网 / 打洞优先</text>
+            <rect x="265" y="94" width="150" height="48" rx="10" fill="var(--panel2)" stroke="var(--line)"/>
+            <text x="283" y="116" fill="var(--fg)" font-size="11" font-weight="600">☁️ 云中继</text>
+            <text x="283" y="132" fill="var(--dim)" font-size="9.5">打不通时兜底（免费）</text>
+            <rect x="510" y="56" width="150" height="60" rx="10" fill="var(--panel2)" stroke="var(--acc)"/>
+            <text x="528" y="82" fill="var(--fg)" font-size="12" font-weight="600">🖥️ 受助机</text>
+            <text x="528" y="100" fill="var(--dim)" font-size="10">被控 / 共享屏幕</text>
+            <path d="M172 80 H263" stroke="var(--ok)" stroke-width="2" marker-end="url(#ra)"/>
+            <path d="M172 100 H263" stroke="var(--line)" stroke-width="2" stroke-dasharray="4 3"/>
+            <path d="M417 80 H508" stroke="var(--ok)" stroke-width="2" marker-end="url(#ra)"/>
+            <path d="M417 116 H508" stroke="var(--line)" stroke-width="2" stroke-dasharray="4 3"/>
+            <text x="276" y="162" fill="var(--dim)" font-size="10">两端均装 123go，按机器码 / 会话 ID 配对；文件可双向互传</text>
+            <defs><marker id="ra" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 Z" fill="var(--ok)"/></marker></defs>
+          </svg>
+          <ul>
+            <li><b>两种角色</b>：受助机（被控 / 共享屏幕）、操作员（控制端 / 查看与控制）。</li>
+            <li><b>配对方式</b>：机器码（长期、绑定设备）、会话 ID（临时：点「开始共享」时才随机生成，用后作废——开源版仅提供临时会话）。</li>
+            <li><b>连接策略</b>：优先 P2P 打洞直连；打不通自动回落云中继，<b>打洞与中继均不收费</b>。</li>
+            <li><b>文件互传</b>：协助过程中可双向传文件（受助机共享目录 / 操作员浏览）。</li>
+          </ul>
+          <div class="tip">💡 远程协助连接完全免费——先 P2P 打洞、打不通自动回落中继，不额外收费（开源版仅提供临时会话）。</div>
+        </section>
+
+        <!-- ⑦ 常见问题 -->
+        <section class="helpSec" id="sec-faq">
+          <h3>❓ 常见问题</h3>
+          <h4>Q1：终端里粘贴没反应？</h4>
+          <p>在终端内请用 <kbd>Ctrl</kbd>+<kbd>V</kbd>（或 <kbd>Shift</kbd>+<kbd>Insert</kbd>、鼠标中键）粘贴；文件传输页 <kbd>Ctrl</kbd>+<kbd>V</kbd> 是「上传 / 本机复制」。直接右键菜单「粘贴」也行。</p>
+          <h4>Q2：连接突然断了？</h4>
+          <p>看会话标签上的圆点：黄=重连中（会自动恢复），红=已断开。窗口没关会持续重试；也可点工具条「重连会话」手动重连。</p>
+          <h4>Q3：我的密码 / 私钥安全吗？</h4>
+          <p>凭据在本地加密保存（Windows DPAPI / 密钥文件 / 口令派生），只存本机，不会上传到任何服务器。导入旧明文配置后会自动迁入本地库并清除副本。</p>
+          <h4>Q4：国产系统 / 特殊网络连不上？</h4>
+          <p>内置多源智能 DNS 解析兜底（系统解析 → Go 解析 → 公共 DNS over TCP），并对解析结果做缓存，多数国产 OS 的 UDP DNS 被拦场景可正常连接。</p>
+          <h4>Q5：远程协助免费吗？</h4>
+          <p>远程协助连接完全免费（P2P 打洞 + 中继兜底均不收费）。开源版仅提供临时会话：会话 ID 每次共享随机生成、用后作废。</p>
+          <h4>Q6：界面风格太暗 / 想换浅色？</h4>
+          <p>编辑 <code>~/.123go/config.json</code> 的 <code>"theme"</code> 字段后重启：内置 deep（深空蓝）/ purple（午夜紫）/ forest（暗夜森林）/ gray（石墨灰）/ light（明亮白）/ contrast（高对比）六套主题，终端配色同步切换。</p>
+          <h4>Q7：有收费的商业版吗？</h4>
+          <p>有。商业版 123go 在开源能力之上提供账户体系、计费运营后台、远程协助长期密码（固定会话）、AI 运维诊断与 Windows 安装包，下载地址：<b>https://www.123life.com.cn/123go/index.html</b>。本开源版无任何收费功能，远程协助连接完全免费。</p>
+          <h4>Q8：开源版是什么许可？闭源商用可以吗？</h4>
+          <p>双许可：① 按 <b>GPLv3</b> 免费使用（分发衍生作品须同样开源；仅内部使用不触发）；② 无法开源的场景（闭源分发 / SaaS / OEM / 去品牌）需向版权方一二三生活科技(北京)有限公司购买商业许可，联系 <b>fanmateds@163.com</b>。详见仓库 LICENSE 与 COMMERCIAL_LICENSE.md。</p>
+        </section>
+
+
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 轻提示容器（右下角，成功/警告/错误/信息） -->
+<div id="toasts"></div>
+
+<div id="ctxMenu"></div>
+<script src="/xterm.js"></script>
+<script src="/xterm-fit.js"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+
+// ============ 多会话模型（Xshell 风格） ============
+// sessions: id -> { id, name, host, user, curPath, el, term, fit, ws, dead }
+const sessions = new Map();
+let activeSessId = null;
+let localCur = '';      // 本地当前目录（绝对路径，由后端解析）
+let localLoaded = false;
+// 本地路径元信息（全部由后端 /api/local/ls 回传）：sep 本机分隔符、parent 上级目录、
+// isRoot 是否已到文件系统根、platform GOOS。前端不再自行猜测平台与拼接路径。
+let localMeta = { sep: '/', parent: '', isRoot: false, platform: '' };
+
+const curSess = () => sessions.get(activeSessId) || null;
+
+// ============ 界面风格（主题）============
+// 与 CSS :root[data-theme="..."] 一一对应；新增主题需同时补 CSS 变量块与 THEME_TERM。
+const THEMES = [
+  { id: 'deep',     name: '深空蓝',   sub: '默认深色',      sw: ['#10141c', '#1a2030', '#4d8dff', '#202839'] },
+  { id: 'midnight', name: '午夜紫',   sub: '深色',          sw: ['#140f22', '#1d1631', '#8b7bff', '#261c3d'] },
+  { id: 'forest',   name: '暗夜森林', sub: '深色',          sw: ['#0c1310', '#141f1a', '#33c98a', '#1a2a22'] },
+  { id: 'graphite', name: '石墨灰',   sub: '深色',          sw: ['#16181b', '#1f2226', '#6ea8ff', '#272b31'] },
+  { id: 'light',    name: '明亮白',   sub: '浅色',          sw: ['#f1f4f9', '#ffffff', '#2f6fe4', '#e9eef6'] },
+  { id: 'contrast', name: '高对比',   sub: '深色 · 高对比', sw: ['#000000', '#0b0b0b', '#4ea1ff', '#171717'] },
+];
+// 终端（xterm）配色随主题同步，避免界面与终端底色割裂
+const THEME_TERM = {
+  deep:     { background: '#10141c', foreground: '#d7dee8', cursor: '#4d8dff', selectionBackground: 'rgba(77,141,255,0.35)' },
+  midnight: { background: '#140f22', foreground: '#ded6f0', cursor: '#8b7bff', selectionBackground: 'rgba(139,123,255,0.35)' },
+  forest:   { background: '#0c1310', foreground: '#d7e6dd', cursor: '#33c98a', selectionBackground: 'rgba(51,201,138,0.32)' },
+  graphite: { background: '#16181b', foreground: '#d9dde2', cursor: '#6ea8ff', selectionBackground: 'rgba(110,168,255,0.32)' },
+  light:    { background: '#ffffff', foreground: '#1d2430', cursor: '#2f6fe4', selectionBackground: 'rgba(47,111,228,0.25)' },
+  contrast: { background: '#000000', foreground: '#ffffff', cursor: '#4ea1ff', selectionBackground: 'rgba(78,161,255,0.40)' },
+};
+const THEME_KEY = '123go.theme';
+let curTheme = 'deep';
+const themeById = id => THEMES.find(t => t.id === id) || THEMES[0];
+const themeName = id => themeById(id).name;
+const termTheme = () => THEME_TERM[curTheme] || THEME_TERM.deep;
+// themeBg 当前主题的终端底色（截图取底色用）
+const themeBg = () => termTheme().background;
+
+// applyTheme 立即切换界面风格（CSS 变量 + 所有已开终端配色），不负责持久化
+function applyTheme(id) {
+  const t = themeById(id);
+  curTheme = t.id;
+  document.documentElement.dataset.theme = t.id;
+  const tt = termTheme();
+  sessions.forEach(S => { if (S.term) { try { S.term.options.theme = tt; } catch (_) {} } });
+  renderStyleList();
+}
+// renderStyleList 渲染风格卡片（含四色预览，当前风格打勾）
+function renderStyleList() {
+  const box = $('styleList');
+  if (!box) return;
+  box.innerHTML = '';
+  THEMES.forEach(t => {
+    const card = document.createElement('div');
+    card.className = 'spCard' + (t.id === curTheme ? ' cur' : '');
+    const sw = document.createElement('div');
+    sw.className = 'sw';
+    t.sw.forEach(c => { const i = document.createElement('i'); i.style.background = c; sw.appendChild(i); });
+    const info = document.createElement('div');
+    const n = document.createElement('div'); n.className = 'spName'; n.textContent = t.name;
+    const s = document.createElement('div'); s.className = 'spSub'; s.textContent = t.sub;
+    info.append(n, s);
+    card.append(sw, info);
+    card.onclick = () => pickTheme(t.id);
+    box.appendChild(card);
+  });
+}
+// 界面风格渲染（卡片 + 立即生效的切换逻辑）：保留供 config.theme 主题系统使用。
+window.AppTheme = { render: renderStyleList, current: () => curTheme, pick: pickTheme };
+// pickTheme 选中风格：即时生效 → 本地缓存 → 服务端持久化
+async function pickTheme(id) {
+  applyTheme(id);
+  try { localStorage.setItem(THEME_KEY, id); } catch (_) {}
+  try {
+    const r = await fetch('/api/settings', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ theme: id }),
+    });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || '保存失败');
+    toast('风格已切换为「' + themeName(id) + '」，下次启动自动沿用', 'ok', { title: '界面风格' });
+  } catch (e) {
+    toast('风格已生效，但保存失败（下次启动可能回到默认）：' + e.message, 'warn', { title: '界面风格' });
+  }
+}
+// fetchSettings 取一次 /api/settings 并缓存（启动时主题与本机目录共用同一次请求）
+let settingsPromise = null;
+function fetchSettings() {
+  if (!settingsPromise) settingsPromise = fetch('/api/settings').then(r => r.json()).catch(() => null);
+  return settingsPromise;
+}
+// loadSettings 从服务端同步界面设置（服务端为准）
+async function loadSettings() {
+  const d = await fetchSettings();
+  try {
+    if (d && d.theme) {
+      applyTheme(d.theme);
+      localStorage.setItem(THEME_KEY, d.theme);
+    }
+  } catch (_) { /* 忽略：沿用本地缓存的主题 */ }
+}
+
+// ============ 轻提示（toast）：右下角堆叠，替代系统原生 alert ============
+const TOAST_ICON = { ok: '✓', err: '✕', warn: '!', info: 'i' };
+const TOAST_MAX = 5;
+function closeToast(el) {
+  if (!el || el.dataset.closing) return;
+  el.dataset.closing = '1';
+  if (el._timer) clearTimeout(el._timer);
+  el.classList.add('out');
+  setTimeout(() => el.remove(), 180);
+}
+// toast(message, type='info', {title, duration}) → 右下角提示；type: ok|err|warn|info
+function toast(message, type, opt) {
+  if (message == null || message === '') return null;
+  type = TOAST_ICON[type] ? type : 'info';
+  opt = opt || {};
+  const box = $('toasts');
+  if (!box) return null;
+  // 内容与类型都相同的提示若仍在屏幕上，则只重置计时，避免刷屏
+  const last = box.lastElementChild;
+  if (last && !last.dataset.closing && last.dataset.msg === message && last.dataset.type === type) {
+    if (last._timer) clearTimeout(last._timer);
+    if (last._dur > 0) last._timer = setTimeout(() => closeToast(last), last._dur);
+    return last;
+  }
+  while (box.children.length >= TOAST_MAX) box.firstElementChild.remove();
+  const el = document.createElement('div');
+  el.className = 'toast ' + type;
+  el.dataset.msg = message; el.dataset.type = type;
+  const ic = document.createElement('span'); ic.className = 'ti'; ic.textContent = TOAST_ICON[type];
+  const body = document.createElement('div'); body.className = 'tBody';
+  if (opt.title) { const h = document.createElement('div'); h.className = 'tTitle'; h.textContent = opt.title; body.appendChild(h); }
+  const msg = document.createElement('div'); msg.className = 'tMsg'; msg.textContent = message;
+  body.appendChild(msg);
+  const x = document.createElement('span'); x.className = 'tx'; x.textContent = '×';
+  x.onclick = () => closeToast(el);
+  el.append(ic, body, x);
+  const dur = opt.duration != null ? opt.duration : (type === 'err' ? 5200 : type === 'warn' ? 4200 : 3000);
+  el._dur = dur;
+  const arm = () => { if (dur > 0) el._timer = setTimeout(() => closeToast(el), dur); };
+  el.onmouseenter = () => { if (el._timer) clearTimeout(el._timer); };
+  el.onmouseleave = arm;
+  el.onclick = e => { if (e.target === x) return; };
+  box.appendChild(el);
+  arm();
+  return el;
+}
+
+// ============ 应用内对话框：替代 confirm / alert / prompt ============
+// 系统原生弹窗固定出现在界面上部且带「来源」字样，观感差；此处统一为应用内模态。
+const anyModalOpen = () => !!document.querySelector('.modalMask.show');
+// dialog(opt) → Promise<boolean | string | null>
+//   opt: {title, message, detail:string[], kind:'ok'|'warn'|'err', okText, cancelText,
+//         danger:boolean, input:boolean, label, inputValue, hint, required}
+function dialog(opt) {
+  opt = opt || {};
+  const m = $('dlgModal');
+  const kind = opt.kind || (opt.danger ? 'err' : '');
+  m.className = 'modalMask show' + (kind ? ' ' + kind : '');
+  $('dlgIcon').textContent = opt.icon || (opt.input ? '+' : ({ ok: '✓', warn: '!', err: '✕' }[kind] || '?'));
+  $('dlgTitle').textContent = opt.title || '确认';
+  $('dlgMsg').textContent = opt.message || '';
+  $('dlgMsg').style.display = opt.message ? '' : 'none';
+  const list = $('dlgList');
+  const items = Array.isArray(opt.detail) ? opt.detail : (opt.detail ? [String(opt.detail)] : []);
+  list.innerHTML = '';
+  if (items.length) {
+    const MAX = 12;
+    items.slice(0, MAX).forEach(s => { const d = document.createElement('div'); d.textContent = s; list.appendChild(d); });
+    if (items.length > MAX) {
+      const d = document.createElement('div'); d.className = 'more';
+      d.textContent = '… 共 ' + items.length + ' 项';
+      list.appendChild(d);
+    }
+    list.style.display = '';
+  } else {
+    list.style.display = 'none';
+  }
+  const wrap = $('dlgInputWrap');
+  if (opt.input) {
+    wrap.style.display = '';
+    $('dlgLabel').textContent = opt.label || '名称';
+    $('dlgInput').value = opt.inputValue || '';
+    $('dlgInput').placeholder = opt.placeholder || '';
+  } else {
+    wrap.style.display = 'none';
+  }
+  $('dlgHint').textContent = opt.hint || '';
+  $('dlgOk').textContent = opt.okText || '确定';
+  $('dlgCancel').textContent = opt.cancelText || '取消';
+  $('dlgOk').className = opt.danger ? 'danger' : 'primary';
+  $('dlgCancel').style.display = opt.hideCancel ? 'none' : '';
+
+  return new Promise(resolve => {
+    const cancelVal = () => (opt.input ? null : false);
+    const finish = val => {
+      m.classList.remove('show');
+      document.removeEventListener('keydown', onKey, true);
+      $('dlgOk').onclick = null; $('dlgCancel').onclick = null; m.onclick = null;
+      resolve(val);
+    };
+    const ok = () => {
+      if (!opt.input) { finish(true); return; }
+      const v = $('dlgInput').value.trim();
+      if (!v) {
+        $('dlgHint').textContent = '名称不能为空';
+        $('dlgInput').focus();
+        return;
+      }
+      if (opt.validate) {
+        const err = opt.validate(v);
+        if (err) { $('dlgHint').textContent = err; $('dlgInput').focus(); return; }
+      }
+      finish(v);
+    };
+    const onKey = e => {
+      if (!m.classList.contains('show')) return;
+      if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); finish(cancelVal()); }
+      else if (e.key === 'Enter') { e.stopPropagation(); e.preventDefault(); ok(); }
+    };
+    $('dlgOk').onclick = ok;
+    $('dlgCancel').onclick = () => finish(cancelVal());
+    m.onclick = e => { if (e.target === m) finish(cancelVal()); };
+    document.addEventListener('keydown', onKey, true);
+    setTimeout(() => {
+      if (opt.input) { $('dlgInput').focus(); $('dlgInput').select(); }
+      else $('dlgOk').focus();
+    }, 30);
+  });
+}
+// confirmBox 应用内确认框 → Promise<boolean>
+const confirmBox = (message, opt) => dialog(Object.assign({ title: '确认操作', message }, opt || {})).then(v => v === true);
+// promptBox 应用内文本输入框 → Promise<string|null>
+const promptBox = (label, value, opt) => dialog(Object.assign({ title: '请输入', input: true, label, inputValue: value }, opt || {}));
+
+// ---- 全局接管原生 alert/confirm/prompt ----
+// 系统原生弹窗在 WebView 下会渲染成黑屏（且带「来源」字样），观感差且在某些国产 OS 上直接黑屏。
+// 此处统一转应用内模态 dialog()，从架构上根除「弹黑屏」。任何第三方脚本或意外路径调到的
+// alert/confirm/prompt 都不再触达原生层，而是走与前端一致的 in-app 模态。
+window.alert = function (msg) { try { dialog({ title: '提示', message: String(msg == null ? '' : msg) }); } catch (e) { console.warn('[alert]', msg); } };
+window.confirm = function (msg) { try { return confirmBox(String(msg == null ? '' : msg)); } catch (e) { return false; } };
+window.prompt = function (msg, def) { try { return promptBox(String(msg == null ? '' : msg), def == null ? '' : String(def)); } catch (e) { return null; } };
+
+// ============ 主标签切换 ============
+// 开源版无账户/计费：所有主签直接切换，无登录门禁。
+function switchMainTab(name) {
+  applyMainTab(name);
+}
+
+document.querySelectorAll('.tab').forEach(t => {
+  t.onclick = () => {
+    switchMainTab(t.dataset.tab);
+  };
+});
+
+// applyMainTab 真正执行切换（原 switchMainTab 主体）
+function applyMainTab(name) {
+  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x.dataset.tab === name));
+  document.querySelectorAll('.tabPanel').forEach(x => x.classList.remove('active'));
+  $('' + name + 'Panel').classList.add('active');
+  try { localStorage.setItem('123go.mainTab', name); } catch (_) {} // 刷新无损恢复：记住当前主签
+  if (name === 'term') {
+    const S = curSess();
+    if (S) setTimeout(() => { try { S.fit.fit(); } catch (_) {} }, 30);
+  } else if (name === 'sftp') {
+    const S = curSess();
+    if (S) loadFiles(S.curPath); // 切到文件传输时刷新当前会话目录
+  }
+}
+// 模态框关闭
+document.querySelectorAll('[data-close]').forEach(x => x.onclick = () => $(x.dataset.close).classList.remove('show'));
+document.querySelectorAll('.modalMask').forEach(m => m.onclick = e => { if (e.target === m) m.classList.remove('show'); });
+
+// ============ 帮助菜单（顶栏右上「❓ 帮助」）+ 图文帮助面板 ============
+(function () {
+  const helpBtn = $('helpBtn'), helpMenu = $('helpMenu'), helpModal = $('helpModal');
+  const helpNav = $('helpNav'), helpContent = $('helpContent'), helpSearch = $('helpSearch');
+  if (!helpBtn || !helpMenu || !helpModal) return;
+  const toggleHelpMenu = force => helpMenu.classList.toggle('show', force === undefined ? !helpMenu.classList.contains('show') : force);
+  // 顶栏「❓ 帮助」展开/收起下拉
+  helpBtn.onclick = e => { e.stopPropagation(); toggleHelpMenu(); };
+  // 下拉项 → 打开帮助面板并定位章节
+  helpMenu.querySelectorAll('.helpMenuItem').forEach(it => {
+    it.onclick = () => { toggleHelpMenu(false); openHelp(it.dataset.sec); };
+  });
+  // 点击面板外区域收起下拉
+  document.addEventListener('click', e => {
+    if (helpMenu.classList.contains('show') && !helpMenu.contains(e.target) && e.target !== helpBtn) toggleHelpMenu(false);
+  });
+  // 打开帮助面板并滚动到指定章节（sec 为空则回顶）
+  function openHelp(sec) {
+    helpModal.classList.add('show');
+    if (sec) {
+      const el = $('sec-' + sec);
+      if (el) { el.scrollIntoView({ block: 'start' }); setActiveNav(sec); }
+    } else {
+      helpContent.scrollTop = 0;
+      setActiveNav('start');
+    }
+  }
+  window.openHelp = openHelp; // 暴露给其它入口（如终端右键）调用
+  // 左侧导航高亮 + 点击跳转
+  function setActiveNav(sec) {
+    helpNav.querySelectorAll('a').forEach(a => a.classList.toggle('active', a.dataset.sec === sec));
+  }
+  helpNav.querySelectorAll('a').forEach(a => {
+    a.onclick = () => { const el = $('sec-' + a.dataset.sec); if (el) el.scrollIntoView({ block: 'start' }); setActiveNav(a.dataset.sec); };
+  });
+  // 滚动时根据可见章节同步高亮导航（用视口相对位置计算，避免 offsetTop 依赖定位祖先）
+  helpContent.addEventListener('scroll', () => {
+    const base = helpContent.getBoundingClientRect().top;
+    const secs = helpContent.querySelectorAll('.helpSec');
+    let cur = secs[0] ? secs[0].id.replace('sec-', '') : 'start';
+    secs.forEach(s => { if (s.style.display === 'none') return; if (s.getBoundingClientRect().top - base <= 32) cur = s.id.replace('sec-', ''); });
+    setActiveNav(cur);
+  });
+  // 搜索过滤：空查询恢复全部，否则只显示命中章节
+  helpSearch.addEventListener('input', () => {
+    const q = helpSearch.value.trim().toLowerCase();
+    helpContent.querySelectorAll('.helpSec').forEach(s => {
+      s.style.display = (!q || s.textContent.toLowerCase().includes(q)) ? '' : 'none';
+    });
+    if (q) helpContent.scrollTop = 0;
+  });
+  // Esc 收起帮助下拉；面板打开时 Esc 直接关闭面板
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    toggleHelpMenu(false);
+    if (helpModal.classList.contains('show')) helpModal.classList.remove('show');
+  });
+  // 支持通过 ?help=快捷键 / ?help=1 等深链直接打开帮助并定位章节
+  try {
+    const hp = new URLSearchParams(location.search).get('help');
+    if (hp) openHelp(hp === '1' || hp === 'true' ? 'start' : hp);
+  } catch (_) {}
+})();
+
+function setStatus(msg, cls) { const s = $('connStatus'); s.textContent = msg; s.className = cls || ''; }
+
+// ============ SSH/SFTP 连接状态轮询（断连 / 重连实时提示）============
+// stateCls 把后端状态映射到圆点 / 状态条配色类（ok 绿 / warn 黄 / err 红）。
+const stateCls = st => ({ connected: 'ok', reconnecting: 'warn', disconnected: 'err' }[st] || 'ok');
+// stateLabel 顶部状态条文案。
+const stateLabel = st => ({ connected: '● 已连接', reconnecting: '● 重连中…', disconnected: '● 连接已断开' }[st] || '● 已连接');
+// stateSeqCache：每个会话最近一次见到的状态事件序号，用于决定是否需要弹 toast（避免空转刷屏）。
+const stateSeqCache = new Map();
+
+// 更新某会话在两条 Tab 条上的连接状态圆点。
+function updateSessTabState(S) {
+  document.querySelectorAll('.sTab[data-sess="' + S.id + '"]').forEach(el => {
+    const dot = el.querySelector('[data-role="csdot"]');
+    if (dot) dot.className = 'csdot ' + stateCls(S.connState || 'connected');
+  });
+}
+
+// 更新顶部「当前连接」状态条（含颜色）。
+function updateActiveConnInfo(S) {
+  const el = $('activeConnInfo'); if (!el) return;
+  const st = S.connState || 'connected';
+  const who = (S.name || S.host) + '（' + S.user + '@' + S.host + '）';
+  el.textContent = stateLabel(st) + '：' + who;
+  el.className = 'hint ' + stateCls(st);
+}
+
+// refreshDisconnectBtn 断开/重连按钮随会话状态变形：
+// 会话已断开（终端 WS 结束或链路 disconnected）时，按钮从红色「断开当前会话」
+// 变成主色「重连会话」——点击用原连接参数新开一个会话（复用 cloneSession）。
+// 不变形的话，断开的会话只能点「断开」删掉再重新填参数连，多此一举。
+function refreshDisconnectBtn() {
+  const btn = $('disconnectBtn');
+  const S = curSess();
+  if (!S) { btn.style.display = 'none'; btn.dataset.mode = 'disconnect'; return; }
+  btn.style.display = '';
+  const dead = S.termDead || S.connState === 'disconnected';
+  btn.dataset.mode = dead ? 'reconnect' : 'disconnect';
+  btn.textContent = dead ? '重连会话' : '断开当前会话';
+  btn.className = dead ? 'primary' : 'danger';
+}
+
+// 把后端返回的状态应用到本地会话对象与界面。
+function applySessState(S, d) {
+  const prev = S.connState || 'connected';
+  // 终端 WS 已结束（Shell 退出/链路断）但底层链路已恢复：自动重建终端 WS，
+  // 无需用户手动点「重连会话」。会话已从列表移除（窗口已关）则不会走到这里，自然停止重连。
+  let autoReopened = false;
+  if (S.termDead && d.state === 'connected' && prev !== 'connected') {
+    S.termDead = false;
+    openTermWS(S);
+    autoReopened = true;
+    toast('终端已自动重连', 'ok', { title: '连接状态' });
+  }
+  // 终端仍处死亡态：保持红色状态，不被后端瞬态变化刷绿（避免误导）。
+  if (S.termDead) return;
+  S.connState = d.state;
+  updateSessTabState(S);
+  refreshDisconnectBtn(); // 重连中/已断开时顶部按钮同步变形（断开⇄重连）
+  if (S.id === activeSessId) updateActiveConnInfo(S);
+  // 链路恢复且文件传输面板可见：自动刷新远端列表，让 SFTP 也跟着恢复。
+  if (S.id === activeSessId && $('sftpPanel') && $('sftpPanel').classList.contains('active') &&
+      d.state === 'connected' && prev !== 'connected') {
+    loadFiles(S.curPath || '/');
+  }
+  // 状态事件序号变化 → 发生了断连 / 重连，按结果弹提示（每轮轮询无变化则不弹）。
+  const last = stateSeqCache.get(S.id) || 0;
+  if (d.seq > last) {
+    if (d.state === 'disconnected') toast('连接已断开：' + (d.event || '服务器无响应') + '（终端与文件传输将自动重试重连）', 'err', { title: '连接状态' });
+    else if (d.state === 'reconnecting') toast(d.event || '连接异常，正在重连…', 'warn', { title: '连接状态' });
+    else if (d.state === 'connected' && prev !== 'connected' && !autoReopened) toast(d.event || '连接已恢复', 'ok', { title: '连接状态' });
+  }
+  stateSeqCache.set(S.id, d.seq);
+}
+
+// pollSessionStates 轮询所有会话的实时连接状态并刷新界面。
+async function pollSessionStates() {
+  if (!sessions.size) return;
+  for (const S of sessions.values()) {
+    try {
+      const r = await fetch('/api/session/status?session=' + encodeURIComponent(S.id));
+      if (!r.ok) continue;
+      const d = await r.json();
+      applySessState(S, d);
+    } catch (_) { /* 会话已移除或网络抖动，忽略本轮 */ }
+  }
+}
+
+// ============ 会话 Tab 条 ============
+function renderSessTabs() {
+  for (const barId of ['sshTabBar', 'sftpTabBar']) {
+    const bar = $(barId);
+    bar.innerHTML = '';
+    if (!sessions.size) {
+      const h = document.createElement('span');
+      h.className = 'sTabEmpty';
+      h.textContent = '无会话';
+      bar.appendChild(h);
+    }
+    sessions.forEach(S => {
+      const el = document.createElement('span');
+      el.className = 'sTab' + (S.id === activeSessId ? ' active' : '');
+      el.dataset.sess = S.id;
+      // 连接状态圆点：实时反映 SSH/SFTP 链路状态（绿/黄/红）
+      const dot = document.createElement('span');
+      dot.className = 'csdot ' + stateCls(S.connState || 'connected');
+      dot.dataset.role = 'csdot';
+      el.appendChild(dot);
+      const label = document.createElement('span');
+      label.textContent = (S.name || S.host) + '（' + S.user + '@' + S.host + '）';
+      const x = document.createElement('span');
+      x.className = 'sx'; x.textContent = '×'; x.dataset.close = S.id;
+      x.onclick = e => { e.stopPropagation(); closeSession(S.id); };
+      el.appendChild(label); el.appendChild(x);
+      el.onclick = () => switchSession(S.id);
+      // 双击 tab 头 = 克隆会话（同一主机/凭据新开一个会话，id 由后端重新生成）
+      el.title = '单击切换会话；双击克隆会话（新开一个相同连接）';
+      el.ondblclick = e => { if (e.target.dataset.close) return; cloneSession(S.id); };
+      bar.appendChild(el);
+    });
+    const plus = document.createElement('span');
+    plus.className = 'sTab'; plus.dataset.plus = '1';
+    plus.innerHTML = '<span class="plus">＋ 新连接</span>';
+    plus.onclick = () => { loadConnTable(); resetConnForm(); $('connModal').classList.add('show'); };
+    bar.appendChild(plus);
+  }
+  // 当前会话 tab 自动滚动进可视区：会话多了 .sessTabs 是横向滚动，
+  // 不主动定位的话新增/切换的 tab 会被推到右侧看不见（误以为"连不上"）。
+  const act = document.querySelector('.sTab.active');
+  if (act) {
+    const bar = act.closest('.sessTabs');
+    if (bar) bar.scrollLeft = Math.max(0, act.offsetLeft - bar.clientWidth / 2 + act.clientWidth / 2);
+  }
+  const S = curSess();
+  if (S) updateActiveConnInfo(S);
+  else { const el = $('activeConnInfo'); if (el) { el.textContent = '未连接'; el.className = 'hint'; } }
+  refreshDisconnectBtn();
+}
+
+function switchSession(id) {
+  if (!sessions.has(id)) return;
+  activeSessId = id;
+  const S = sessions.get(id);
+  document.querySelectorAll('.sessTerm').forEach(el => el.classList.remove('active'));
+  if (S.el) S.el.classList.add('active');
+  $('termHint').style.display = 'none';
+  renderSessTabs();
+  setTimeout(() => { try { S.fit && S.fit.fit(); } catch (_) {} }, 30);
+  // 若文件传输面板可见，刷新远端列表
+  if ($('sftpPanel').classList.contains('active')) loadFiles(S.curPath);
+  refreshClip(); // 同步程序内剪贴板状态（跨会话复制时用于提示来源）
+}
+
+function closeSession(id) {
+  const S = sessions.get(id);
+  if (!S) return;
+  sessions.delete(id);
+  fetch('/api/sessions/' + encodeURIComponent(id), { method: 'DELETE' }).catch(() => {});
+  try { if (S.ws) S.ws.close(); } catch (_) {}
+  try { if (S.term) S.term.dispose(); } catch (_) {}
+  if (S.el) S.el.remove();
+  if (activeSessId === id) {
+    activeSessId = null;
+    const next = sessions.keys().next();
+    if (!next.done) { switchSession(next.value); return; }
+    $('termHint').style.display = '';
+    setStatus('尚未建立连接，请点会话栏「＋」或「连接会话管理」新建会话', 'none');
+  }
+  renderSessTabs();
+}
+$('disconnectBtn').onclick = () => {
+  if (!activeSessId) return;
+  // 已断开的会话：按钮变成「重连会话」，用原连接参数新开一个会话（后端新 id），
+  // 老会话保持原样（终端里的历史输出还在，可对照排查断连原因）。
+  if ($('disconnectBtn').dataset.mode === 'reconnect') cloneSession(activeSessId);
+  else closeSession(activeSessId);
+};
+
+// ============ 连接会话管理（书签） ============
+$('connMgrBtn').onclick = () => { loadConnTable(); resetConnForm(); renderSecHint(); $('connModal').classList.add('show'); };
+$('cAuth').onchange = () => { $('cPwdWrap').style.display = $('cAuth').value === 'password' ? '' : 'none'; $('cKeyWrap').style.display = $('cAuth').value === 'key' ? '' : 'none'; };
+$('cProxyType').onchange = () => { const none = $('cProxyType').value === 'none'; $('cProxyAddrWrap').style.display = none ? 'none' : ''; $('cProxyCredWrap').style.display = none ? 'none' : ''; };
+
+// connCache 最近一次拉取的书签列表（只含 *_set 凭据标记，不含明文），
+// 编辑/连接时复用，避免二次请求。
+let connCache = [];
+let clearSecPending = false; // 表单里点了「清除已保存凭据」，保存时生效
+
+// credBadge 凭据状态徽标。明文密码永不回传前端，只能按标记展示。
+function credBadge(s) {
+  if (s.locked_fields && s.locked_fields.length) {
+    return '<span class="hint warn" title="' + esc(s.locked_fields.join('、')) + '无法解密，请重新输入后保存">无法解密</span>';
+  }
+  const bits = [];
+  if (s.password_set) bits.push('密码');
+  if (s.private_key_set) bits.push('私钥');
+  if (s.proxy_pass_set) bits.push('代理密码');
+  return bits.length ? '<span class="hint" style="color:var(--ok)">已加密 ' + bits.join('+') + '</span>'
+    : '<span class="hint">无</span>';
+}
+
+// renderSecHint 展示凭据加密后端与数据文件位置（/api/settings 已缓存）。
+async function renderSecHint() {
+  const el = $('secHint'); if (!el) return;
+  const d = await fetchSettings();
+  const info = d && d.secret;
+  if (!info) { el.textContent = ''; return; }
+  const ok = info.backend && info.backend !== 'none';
+  el.className = ok ? 'hint' : 'hint err';
+  el.textContent = ok
+    ? '凭据加密：' + info.label + '　数据文件：' + (d.db_path || '')
+    : '凭据未加密（' + (info.error || '未知原因') + '），请检查配置目录权限后重启';
+}
+
+async function loadConnTable() {
+  try {
+    const d = await (await fetch('/api/connsessions')).json();
+    connCache = d.sessions || [];
+    const tbl = $('connTable');
+    tbl.innerHTML = '<tr><th>名称</th><th>主机</th><th>端口</th><th>用户</th><th>凭据</th><th>操作</th></tr>';
+    connCache.forEach(s => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${esc(s.name)}</td><td>${esc(s.host)}</td><td>${s.port}</td><td>${esc(s.user)}</td>
+        <td>${credBadge(s)}</td>
+        <td><span class="op" data-edit="${esc(s.name)}">编辑</span><span class="op del" data-del="${esc(s.name)}">删除</span><span class="op" data-conn="${esc(s.name)}">连接</span></td>`;
+      tbl.appendChild(tr);
+    });
+    tbl.querySelectorAll('[data-edit]').forEach(e => e.onclick = () => editConn(e.dataset.edit));
+    tbl.querySelectorAll('[data-del]').forEach(e => e.onclick = () => delConn(e.dataset.del));
+    tbl.querySelectorAll('[data-conn]').forEach(e => e.onclick = () => connectFromConn(e.dataset.conn));
+  } catch (_) {}
+}
+function resetConnForm() {
+  $('connFormTitle').textContent = '新建连接会话'; $('connSaveBtn').dataset.edit = '';
+  $('connSaveAndConnectBtn').disabled = false; // 复位「保存并连接」的防重复禁用态
+  ['cName','cHost','cPort','cUser','cPwd','cKey','cProxyAddr','cProxyUser','cProxyPass'].forEach(i => $(i).value = '');
+  $('cPort').value = 22; $('cAuth').value = 'password'; $('cAuth').onchange();
+  $('cProxyType').value = 'none'; $('cProxyType').onchange(); $('connFormMsg').textContent = '';
+  clearSecPending = false;
+  setSecState('cPwdState', false); setSecState('cKeyState', false); setSecState('cProxyPassState', false);
+  $('connClearSecBtn').style.display = 'none';
+}
+// setSecState 在输入框标签后提示「已保存」，密码永不出现在表单里。
+function setSecState(id, saved) {
+  $(id).textContent = saved ? '（已保存，留空则不修改）' : '';
+}
+async function editConn(name) {
+  const s = connCache.find(x => x.name === name); if (!s) return;
+  $('connFormTitle').textContent = '编辑：' + name; $('connSaveBtn').dataset.edit = name;
+  $('cName').value = s.name; $('cHost').value = s.host; $('cPort').value = s.port; $('cUser').value = s.user;
+  $('cAuth').value = s.auth_type || 'password'; $('cAuth').onchange();
+  $('cProxyType').value = s.proxy_type || 'none'; $('cProxyType').onchange();
+  $('cProxyAddr').value = s.proxy_addr || ''; $('cProxyUser').value = s.proxy_user || '';
+  // 凭据字段一律留空：留空即保持原值，输入新值即覆盖
+  $('cPwd').value = ''; $('cKey').value = ''; $('cProxyPass').value = '';
+  clearSecPending = false;
+  setSecState('cPwdState', !!s.password_set); setSecState('cKeyState', !!s.private_key_set);
+  setSecState('cProxyPassState', !!s.proxy_pass_set);
+  $('connClearSecBtn').style.display = (s.password_set || s.private_key_set || s.proxy_pass_set) ? '' : 'none';
+  if (s.locked_fields && s.locked_fields.length) {
+    toast('「' + name + '」的' + s.locked_fields.join('、') + '无法解密（可能来自其他电脑或系统用户），请重新输入后保存', 'warn', { title: '凭据无法解密' });
+  }
+}
+async function delConn(name) {
+  const ok = await confirmBox('删除连接会话「' + name + '」？该操作只删除本机书签，不影响远端服务器。',
+    { title: '删除连接会话', okText: '删除', danger: true });
+  if (!ok) return;
+  const r = await fetch('/api/connsessions/' + encodeURIComponent(name), { method: 'DELETE' });
+  if (r.ok) { loadConnTable(); toast('已删除连接会话「' + name + '」', 'ok'); }
+  else { const d = await r.json().catch(() => ({})); toast(d.error || '删除失败', 'err', { title: '删除连接会话' }); }
+}
+$('connResetBtn').onclick = resetConnForm;
+$('connClearSecBtn').onclick = () => {
+  clearSecPending = true;
+  $('cPwd').value = ''; $('cKey').value = ''; $('cProxyPass').value = '';
+  setSecState('cPwdState', false); setSecState('cKeyState', false); setSecState('cProxyPassState', false);
+  $('connFormMsg').textContent = '保存后将清除已保存的凭据';
+};
+// saveConnForm：把「新建连接会话」表单提交到后端保存（新建或更新）。
+// 返回 { ok, name }：ok 表示保存成功，name 为最终书签名（编辑时可能是新名）。
+// 「保存」与「保存并连接」两个按钮共用此函数，保证两条路径的保存语义完全一致。
+async function saveConnForm() {
+  const body = {
+    name: $('cName').value.trim(), host: $('cHost').value.trim(), port: +$('cPort').value, user: $('cUser').value.trim(),
+    auth_type: $('cAuth').value, proxy_type: $('cProxyType').value, proxy_addr: $('cProxyAddr').value.trim(),
+    proxy_user: $('cProxyUser').value,
+  };
+  if (!body.name || !body.host) { $('connFormMsg').textContent = '名称与主机必填'; return { ok: false }; }
+  // 只上报用户实际输入的凭据：账上留空=保持原值，后端按三态语义处理
+  if (clearSecPending) body.clear_secrets = true;
+  else {
+    const pw = $('cPwd').value, key = $('cKey').value, pp = $('cProxyPass').value;
+    if (body.auth_type === 'password') { if (pw) body.password = pw; } else if (key) body.private_key = key;
+    if (pp) body.proxy_pass = pp;
+  }
+  const edit = $('connSaveBtn').dataset.edit;
+  const r = await fetch('/api/connsessions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (r.ok) {
+    $('connFormMsg').textContent = edit ? '已更新' : '已保存';
+    toast(edit ? '已更新书签「' + body.name + '」（凭据加密保存）' : '已保存书签「' + body.name + '」（凭据加密保存）', 'ok', { title: '连接会话' });
+    clearSecPending = false;
+    await loadConnTable();
+    if (edit) editConn(edit); // 刷新「已保存」占位状态
+    return { ok: true, name: body.name };
+  }
+  const d = await r.json().catch(() => ({}));
+  $('connFormMsg').textContent = d.error || '保存失败';
+  return { ok: false };
+}
+$('connSaveBtn').onclick = () => { saveConnForm(); };
+// 保存并连接：先落库（凭据加密保存），成功即按书签名连接（明文密码不经过前端/HTTP）。
+// 保存失败则留在弹窗并显示错误，不发起连接；连接期间禁用按钮防重复提交。
+$('connSaveAndConnectBtn').onclick = async () => {
+  const btn = $('connSaveAndConnectBtn');
+  if (btn.disabled) return;
+  btn.disabled = true;
+  try {
+    const res = await saveConnForm();
+    if (!res.ok) return;
+    await connectFromConn(res.name); // 内部连接成功/失败都会关闭连接会话弹窗
+  } finally { btn.disabled = false; }
+};
+
+async function connectFromConn(name) {
+  const s = connCache.find(x => x.name === name); if (!s) return;
+  // 不传凭据：只给书签名，由后端解密取用（明文密码不经过前端/HTTP）
+  await doConnect({ name: s.name, host: s.host, port: s.port, user: s.user, auth_type: s.auth_type,
+    proxy_type: s.proxy_type, proxy_addr: s.proxy_addr, proxy_user: s.proxy_user });
+  $('connModal').classList.remove('show');
+}
+// cloneSession 双击会话 tab 克隆：用连接时保存的参数原样再连一次，
+// 后端生成全新会话 id（互不影响）。老会话没有 conn 参数时按书签名兜底。
+async function cloneSession(id) {
+  const S = sessions.get(id); if (!S) return;
+  if (S.conn) { await doConnect({ ...S.conn }); return; }
+  if (S.name && connCache.some(x => x.name === S.name)) { await connectFromConn(S.name); return; }
+  setStatus('无法克隆：会话缺少连接参数且未找到同名书签「' + (S.name || S.host) + '」', 'err');
+}
+async function doConnect(body) {
+  setStatus('连接中…', '');
+  try {
+    const resp = await fetch('/api/sessions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const data = await resp.json();
+    if (!resp.ok) { setStatus(data.error || '连接失败', 'err'); return; }
+    const S = { id: data.id, name: body.name || body.host, host: body.host, user: body.user, curPath: '/', el: null, term: null, fit: null, ws: null,
+      connState: 'connected', conn: body }; // 保留连接参数（不含明文凭据），供双击 tab 克隆会话复用
+    sessions.set(S.id, S);
+    createTermFor(S);
+    // SFTP 初始目录自动跳转到 SSH 会话当前目录（登录 shell 的 pwd）
+    try {
+      const c = await (await fetch('/api/sftp/cwd?session=' + encodeURIComponent(S.id))).json();
+      if (c && c.cwd) S.curPath = c.cwd;
+    } catch (_) {}
+    if (data.sftp_unavailable) {
+      // SSH/终端已连上，但服务器未提供 SFTP 子系统：仅警告，不判为连接失败
+      setStatus('已连接 ' + body.host + '（终端可用；SFTP 不可用: ' + (data.sftp_error || '服务器未启用 SFTP 子系统') + '）', 'warn');
+    } else {
+      setStatus('已连接 ' + body.host + (data.host_key_new ? '（已信任新主机密钥）' : ''), 'ok');
+    }
+    renderSessTabs();
+    switchMainTab('term');
+    switchSession(S.id);
+    loadLocal(localLoaded ? localCur : localStartPath); // 共享本地栏：已定位过就保持，未定位则用启动目录
+  } catch (e) { setStatus('网络错误: ' + e.message, 'err'); }
+}
+
+// ============ 终端（每会话独立） ============
+// openTermWS 为已存在的会话（S.term 已初始化）建立/重建终端 WebSocket。
+// 终端 WS 会因链路掉线而关闭（Shell 退出），链路恢复后由轮询逻辑调用本函数自动重建，
+// 实现「窗口未关则自动重连」。首次创建终端与重连复用同一函数，避免逻辑分叉。
+function openTermWS(S) {
+  try { if (S.ws) S.ws.close(); } catch (_) {}
+  S.ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/term?session=' + S.id);
+  S.ws.binaryType = 'arraybuffer';
+  S.ws.onopen = () => { try { S.fit.fit(); } catch (_) {} sendResize(S); };
+  S.ws.onmessage = ev => { if (ev.data instanceof ArrayBuffer) S.term.write(new Uint8Array(ev.data)); };
+  S.ws.onclose = () => {
+    setStatus('终端会话已结束（' + (S.name || S.host) + '）', 'err');
+    // 会话结束必须同步把 tab 圆点变红：终端 WS 关了（Shell 退出/链路断），
+    // 这个会话的终端已不可用，只改状态条不动圆点的话，tab 上仍是绿色，
+    // 用户会误以为还能用（真机反馈的实际问题）。
+    S.termDead = true;
+    S.connState = 'disconnected';
+    updateSessTabState(S);
+    refreshDisconnectBtn(); // 按钮同步变「重连会话」
+    if (S.id === activeSessId) updateActiveConnInfo(S);
+  };
+}
+
+function createTermFor(S) {
+  const el = document.createElement('div');
+  el.className = 'sessTerm';
+  $('termWrap').appendChild(el);
+  S.el = el;
+  S.term = new window.Terminal({ fontSize: 14, cursorBlink: true, theme: { background: '#10141c' } });
+  S.fit = new window.FitAddon.FitAddon();
+  S.term.loadAddon(S.fit);
+  S.term.open(el);
+  openTermWS(S);
+  S.term.onData(d => { if (S.ws && S.ws.readyState === 1) S.ws.send(new TextEncoder().encode(d)); });
+  S.term.onResize(() => sendResize(S));
+  // 终端按键：Ctrl/Cmd+V 粘贴、Ctrl+Shift+C 复制选区。
+  //
+  // 为什么 Ctrl+V 必须自己接管、不能放行给浏览器原生粘贴：xterm 的 evaluateKeyboardEvent
+  // 在「仅按 Ctrl + 字母键(keyCode 65..90)」时把按键映射为控制字符（Ctrl+V → keyCode-64
+  // = 0x16 = ^V），随后 _keyDown 会 triggerDataEvent 把 ^V 发给远端 shell，并调用
+  // cancel(e,true) → preventDefault 掉事件（原生粘贴也就不会发生）。放行等于往远端发 ^V。
+  // 因此这里显式 preventDefault（确保浏览器不再自己粘贴一次，避免与下面的后端读取重复）
+  // 后由后端读取剪贴板文本。
+  //
+  // 其它原生粘贴手势（Shift+Insert、鼠标中键、系统右键菜单「粘贴」）不走这个分支，
+  // 由紧随其后的 paste 监听接管 —— 那条路不需要任何剪贴板工具，Linux 上尤其有用。
+  S.term.attachCustomKeyEventHandler(e => {
+    if (e.type !== 'keydown' || !(e.ctrlKey || e.metaKey) || e.altKey) return true;
+    const k = e.key.toLowerCase();
+    if (k === 'v') { e.preventDefault(); termPaste(S); return false; }
+    if (k === 'c' && e.shiftKey) { e.preventDefault(); termCopySel(S); return false; }
+    return true;
+  });
+  // 原生粘贴（Shift+Insert / 中键 / 系统菜单「粘贴」）：捕获阶段先取走 clipboardData 的
+  // 文本再阻断传播，既避免 xterm 自己再发一遍造成重复，也绕开「必须装剪贴板工具」的限制。
+  el.addEventListener('paste', e => {
+    const t = e.clipboardData ? e.clipboardData.getData('text/plain') : '';
+    e.preventDefault();
+    e.stopPropagation();
+    if (t) termPasteText(S, t);
+    else termPaste(S); // 取不到 clipboardData 的内核（或无文本）→ 回退后端原生读取
+  }, true);
+  // 右键菜单：复制选区 / 复制全屏文本 / 粘贴 / 截图
+  el.addEventListener('contextmenu', e => {
+    e.preventDefault();
+    const hasSel = S.term.hasSelection();
+    showCtxMenu(e.clientX, e.clientY, [
+      { label: '复制选区', dis: !hasSel, fn: () => termCopySel(S) },
+      { label: '复制全屏文本', fn: () => { osClipTextWrite(termScreenText(S)).then(() => toast('已复制全屏文本', 'ok')).catch(e => toast('复制失败：' + e.message, 'err', { title: '复制' })); } },
+      { label: '粘贴', fn: () => termPaste(S) },
+      '-',
+      { label: '截图保存（PNG）', fn: () => termScreenshot(S) },
+    ]);
+  });
+  el.addEventListener('mouseup', () => { const sel = S.term.getSelection(); if (sel) osClipTextWrite(sel).catch(() => {}); });
+}
+
+// ============ 系统剪贴板文本 ============
+// 读取首选后端：WebView2 对 navigator.clipboard.readText() 会弹出「想要查看复制到剪贴板
+// 的文本和图像 [阻止][允许]」的原生权限框（glaze 未暴露 PermissionRequested 钩子，
+// 无法自动放行），由本机 Go 进程直读则完全无提示，也不依赖页面焦点。
+// 写入则是三级兜底：后端原生 → execCommand('copy') → navigator.clipboard.writeText。
+// 「写入」在任何内核都不会触发权限框（弹框只针对读取），所以兜底是安全的。
+//
+// 返回 {text, error}：error 非空表示「后端这条读取路径本身不可用」（典型是 Linux 上
+// 既没装 wl-clipboard / xclip，又拿不到 X11），与「剪贴板里确实没有文本」是两回事，
+// 调用方据此决定是否还有必要走浏览器兜底。
+async function osClipTextRead() {
+  try {
+    const r = await fetch('/api/clipboard/os-text');
+    const d = await r.json().catch(() => ({}));
+    return { text: (d && d.text) || '', error: (d && d.error) || (r.ok ? '' : 'HTTP ' + r.status) };
+  } catch (e) {
+    return { text: '', error: (e && e.message) || '请求失败' };
+  }
+}
+// osClipTextWrite 写系统剪贴板，返回 Promise；全部通道失败才 reject。
+async function osClipTextWrite(text) {
+  const s = text == null ? '' : text;
+  let backErr = '';
+  try {
+    const opt = {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: s }),
+    };
+    // 给个上界：后端若卡住（工具调用超时）会吃掉用户手势的有效期，
+    // 那样后面的 execCommand('copy') 可能因失去用户激活而被拒绝。
+    if (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) opt.signal = AbortSignal.timeout(2500);
+    const r = await fetch('/api/clipboard/os-text', opt);
+    if (r.ok) return;
+    const d = await r.json().catch(() => ({}));
+    backErr = d.error || ('HTTP ' + r.status);
+  } catch (e) {
+    backErr = (e && e.message) || '请求失败';
+  }
+  // 后端通道不可用（典型：Linux 无剪贴板工具且非 X11）→ 交给浏览器写入。
+  if (copyViaBrowser(s)) return;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    try { await navigator.clipboard.writeText(s); return; } catch (_) {}
+  }
+  throw new Error(backErr || '写入剪贴板失败');
+}
+// copyViaBrowser 用隐藏 textarea + document.execCommand('copy') 写入系统剪贴板。
+// 这是唯一在 WebView2(Chromium)、WebKitGTK、WKWebView 上都成立、且**不需要任何权限**
+// 的写入方式（现代 clipboard.writeText 在 WebKit 系里可能被权限门拦下）。
+// 注意：textarea 不能用 display:none —— 那会导致内容无法被选中复制。
+function copyViaBrowser(text) {
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text == null ? '' : text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '-1000px';
+    ta.style.left = '0';
+    ta.style.opacity = '0';
+    const prev = document.activeElement; // 复制会临时把焦点挪到 textarea，事后要还回去
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    ta.setSelectionRange(0, ta.value.length);
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    if (prev && typeof prev.focus === 'function') { try { prev.focus(); } catch (_) {} }
+    return !!ok;
+  } catch (_) {
+    return false;
+  }
+}
+
+// ============ 终端粘贴 / 复制 / 截图 ============
+// termPasteText 用 xterm 自带的 paste()：它会按远端是否开启 bracketed paste（DECSET
+// 2004）自动加/不加包裹标记，多行粘贴到 shell / vim 里不会被逐行误执行；最终仍走
+// onData → WebSocket → PTY，与键盘输入同一条链路。老版本 xterm 无此方法时退回直发。
+function termPasteText(S, text) {
+  if (!text) return;
+  if (S.term && typeof S.term.paste === 'function') { S.term.paste(text); return; }
+  termSend(S, text);
+}
+// termSend 把文本作为键盘输入发往远端 PTY（退格/回车等由 shell 处理，而非写本地屏幕）
+function termSend(S, text) { if (S.ws && S.ws.readyState === 1 && text) S.ws.send(new TextEncoder().encode(text)); }
+async function termPaste(S) {
+  const r = await osClipTextRead();
+  let t = r.text, err = r.error;
+  // 后端读不到（典型：Linux 未装 wl-clipboard / xclip / xsel）时退回浏览器剪贴板 API。
+  // 仅在 Linux 兜底：Windows 走的是原生 API 正常不会出错，即便出错也不该再触发那个
+  // 权限框；macOS 的 pbpaste 是系统内置，无需兜底。
+  if (!t && err && /Linux/i.test(navigator.userAgent) && navigator.clipboard && navigator.clipboard.readText) {
+    try { t = await navigator.clipboard.readText(); err = ''; } catch (_) {}
+  }
+  if (t) termPasteText(S, t);
+  else if (err) toast('粘贴失败：' + err + '；终端内直接按 Ctrl+V / Shift+Insert 粘贴不需要任何剪贴板工具', 'err', { title: '粘贴' });
+  else toast('系统剪贴板里没有文本', 'warn', { title: '粘贴' });
+  S.term.focus();
+}
+function termCopySel(S) {
+  const sel = S.term.hasSelection() ? S.term.getSelection() : termScreenText(S);
+  if (!sel) return;
+  osClipTextWrite(sel).then(() => toast('已复制到系统剪贴板', 'ok')).catch(e => toast('复制失败：' + e.message, 'err', { title: '复制' }));
+}
+// termScreenText 取当前视口屏幕文本（去行尾空白）
+function termScreenText(S) {
+  const buf = S.term.buffer.active, top = buf.viewportY, out = [];
+  for (let r = 0; r < S.term.rows; r++) {
+    const l = buf.getLine(top + r);
+    out.push(l ? l.translateToString(true) : '');
+  }
+  while (out.length && !out[out.length - 1]) out.pop();
+  return out.join('\n');
+}
+// xterm 256 色调色板（16 色 + 6x6x6 色立方 + 灰阶）
+const XTERM16 = ['#000000','#cd3131','#0dbc79','#e5e510','#3b8eea','#bc3fbc','#29b2a6','#e5e5e5','#4d4d4d','#f14c4c','#23d18b','#f5f543','#3b8eea','#d670d6','#29b2a6','#ffffff'];
+function xtermColor(i) {
+  if (i < 16) return XTERM16[i] || '#cccccc';
+  if (i < 232) { i -= 16; const v = [0, 95, 135, 175, 215, 255]; return 'rgb(' + v[(i / 36) | 0] + ',' + v[((i / 6) | 0) % 6] + ',' + v[i % 6] + ')'; }
+  const g = 8 + (i - 232) * 10; return 'rgb(' + g + ',' + g + ',' + g + ')';
+}
+// termScreenshot 终端截图：优先取渲染 canvas，否则按屏幕缓冲自绘 PNG
+function termScreenshot(S) {
+  const cv = S.el.querySelector('canvas');
+  if (cv && cv.width > 0) { saveCanvas(cv, S); return; }
+  const t = S.term, buf = t.buffer.active;
+  const probe = document.createElement('canvas').getContext('2d');
+  probe.font = '14px Consolas, "Courier New", monospace';
+  const cw = probe.measureText('W').width || 8.4, ch = Math.round(14 * 1.35);
+  const out = document.createElement('canvas');
+  out.width = Math.ceil(t.cols * cw) + 16; out.height = t.rows * ch + 16;
+  const g = out.getContext('2d');
+  g.fillStyle = '#10141c'; g.fillRect(0, 0, out.width, out.height);
+  g.textBaseline = 'top';
+  const top = buf.viewportY;
+  for (let r = 0; r < t.rows; r++) {
+    const line = buf.getLine(top + r); if (!line) continue;
+    for (let c = 0; c < t.cols; c++) {
+      const cell = line.getCell(c); if (!cell) continue;
+      const chars = cell.getChars();
+      if (!chars || chars === ' ') continue;
+      let fg, bg = null;
+      if (cell.isFgRGB()) { const v = cell.getFgColor(); fg = 'rgb(' + (v >> 16 & 255) + ',' + (v >> 8 & 255) + ',' + (v & 255) + ')'; }
+      else if (cell.isFgPalette()) fg = xtermColor(cell.getFgColor());
+      else fg = '#cccccc';
+      if (cell.isBgRGB()) { const v = cell.getBgColor(); bg = 'rgb(' + (v >> 16 & 255) + ',' + (v >> 8 & 255) + ',' + (v & 255) + ')'; }
+      else if (cell.isBgPalette()) bg = xtermColor(cell.getBgColor());
+      if (cell.isInverse()) { const tmp = fg; fg = bg === null ? themeBg() : bg; bg = tmp; }
+      g.font = (cell.isBold() ? 'bold ' : '') + probe.font;
+      if (bg) { g.fillStyle = bg; g.fillRect(8 + c * cw, 8 + r * ch, Math.ceil(cw * chars.length), ch); }
+      g.fillStyle = fg;
+      g.fillText(chars, 8 + c * cw, 8 + r * ch);
+    }
+  }
+  saveCanvas(out, S);
+}
+// termScreenshotDataURL 返回当前终端画面的 PNG dataURL（不触发下载）。
+function termScreenshotDataURL(S) {
+  const cv = S.el.querySelector('canvas');
+  if (cv && cv.width > 0) return cv.toDataURL('image/png');
+  // 无实时渲染 canvas 时回退为自绘（与 termScreenshot 同逻辑）
+  const t = S.term, buf = t.buffer.active;
+  const probe = document.createElement('canvas').getContext('2d');
+  probe.font = '14px Consolas, "Courier New", monospace';
+  const cw = probe.measureText('W').width || 8.4, ch = Math.round(14 * 1.35);
+  const out = document.createElement('canvas');
+  out.width = Math.ceil(t.cols * cw) + 16; out.height = t.rows * ch + 16;
+  const g = out.getContext('2d');
+  g.fillStyle = '#10141c'; g.fillRect(0, 0, out.width, out.height);
+  g.textBaseline = 'top';
+  const top = buf.viewportY;
+  for (let r = 0; r < t.rows; r++) {
+    const line = buf.getLine(top + r); if (!line) continue;
+    for (let c = 0; c < t.cols; c++) {
+      const cell = line.getCell(c); if (!cell) continue;
+      const chars = cell.getChars();
+      if (!chars || chars === ' ') continue;
+      let fg, bg = null;
+      if (cell.isFgRGB()) { const v = cell.getFgColor(); fg = 'rgb(' + (v >> 16 & 255) + ',' + (v >> 8 & 255) + ',' + (v & 255) + ')'; }
+      else if (cell.isFgPalette()) fg = xtermColor(cell.getFgColor());
+      else fg = '#cccccc';
+      if (cell.isBgRGB()) { const v = cell.getBgColor(); bg = 'rgb(' + (v >> 16 & 255) + ',' + (v >> 8 & 255) + ',' + (v & 255) + ')'; }
+      else if (cell.isBgPalette()) bg = xtermColor(cell.getBgColor());
+      if (cell.isInverse()) { const tmp = fg; fg = bg === null ? themeBg() : bg; bg = tmp; }
+      g.font = (cell.isBold() ? 'bold ' : '') + probe.font;
+      if (bg) { g.fillStyle = bg; g.fillRect(8 + c * cw, 8 + r * ch, Math.ceil(cw * chars.length), ch); }
+      g.fillStyle = fg;
+      g.fillText(chars, 8 + c * cw, 8 + r * ch);
+    }
+  }
+  return out.toDataURL('image/png');
+}
+function saveCanvas(cv, S) {
+  const ts = new Date(), p = n => String(n).padStart(2, '0');
+  const name = '123go-terminal-' + ts.getFullYear() + p(ts.getMonth() + 1) + p(ts.getDate()) + '-' + p(ts.getHours()) + p(ts.getMinutes()) + p(ts.getSeconds()) + '.png';
+  cv.toBlob(b => {
+    if (!b) { toast('截图失败：无法生成 PNG', 'err', { title: '终端截图' }); return; }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(b); a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    toast('截图已保存：' + name, 'ok', { title: '终端截图' });
+  }, 'image/png');
+}
+function sendResize(S) { if (S.ws && S.ws.readyState === 1 && S.term) S.ws.send(JSON.stringify({ type: 'resize', cols: S.term.cols, rows: S.term.rows })); }
+window.addEventListener('resize', () => { const S = curSess(); if (S) setTimeout(() => { try { S.fit.fit(); } catch (_) {} }, 60); });
+
+// ============ SFTP 远端（当前会话） ============
+async function loadFiles(p) {
+  const S = curSess();
+  if (!S) { $('fileList').innerHTML = '<div class="listHint">请先建立 SSH 连接</div>'; return; }
+  if (!p || !p.startsWith('/')) p = S.curPath || '/';
+  try {
+    const resp = await fetch('/api/sftp/ls?session=' + encodeURIComponent(S.id) + '&path=' + encodeURIComponent(p));
+    const data = await resp.json();
+    if (!resp.ok) { renderListErr('fileList', data.error || '列表失败'); setStatus(data.error || '列表失败', 'err'); return; }
+    S.curPath = data.path || p;
+    $('sftpPath').value = S.curPath;
+    renderRemote(S, data.entries || []);
+  } catch (e) { renderListErr('fileList', 'SFTP 错误: ' + e.message); }
+}
+// 远端列表排序状态：点击表头切换列与方向；刷新/翻目录后保留当前选择。
+let rSortKey = 'name', rSortAsc = true;
+let lastRemote = null; // {S, entries} —— 点击表头时免请求重渲染
+function renderRemote(S, entries) {
+  lastRemote = { S, entries };
+  sortRemoteEntries(entries);
+  const tb = document.createElement('tbody');
+  if (S.curPath && S.curPath !== '/') {
+    // 注意参数顺序为 (name, size, ...)：父目录行名称应为 '..'（此前误把 '..' 传给了 size，
+    // 导致「..」显示在大小列且该行被判定为可拖拽）。
+    tb.appendChild(listRow('..', '', '', rparent(S.curPath), 'renter', true));
+  }
+  for (const e of entries) {
+    const full = (S.curPath === '/' ? '' : S.curPath) + '/' + e.name;
+    tb.appendChild(listRow(e.name, e.is_dir ? '' : fmtSize(e.size),
+      new Date(e.mod_time).toLocaleString(), full, e.is_dir ? 'renter' : 'rdl', e.is_dir,
+      e.owner || '', e.group || ''));
+  }
+  $('fileList').innerHTML = '';
+  $('fileList').appendChild(wrapTable(tb));
+}
+// sortRemoteEntries 按当前表头选择排序：目录恒在前，组内按所选列与方向。
+// 大小列目录无大小（空），按 0 参与比较；文本列空值排最后由 localeCompare 自然处理。
+function sortRemoteEntries(entries) {
+  const byName = (a, b) => a.name.localeCompare(b.name);
+  const cmp = {
+    name: byName,
+    size: (a, b) => ((a.is_dir ? 0 : (a.size || 0)) - (b.is_dir ? 0 : (b.size || 0))) || byName(a, b),
+    mtime: (a, b) => ((a.mod_time || 0) - (b.mod_time || 0)) || byName(a, b),
+    owner: (a, b) => (a.owner || '').localeCompare(b.owner || '') || byName(a, b),
+    group: (a, b) => (a.group || '').localeCompare(b.group || '') || byName(a, b),
+  }[rSortKey] || byName;
+  const dir = rSortAsc ? 1 : -1;
+  entries.sort((a, b) => ((b.is_dir - a.is_dir) * Math.abs(dir)) || (dir * cmp(a, b)));
+}
+// listRow 生成文件行（事件委托：data-act/data-path，杜绝内联 onclick 转义问题）
+function listRow(name, size, mtime, full, act, isDir, owner, group) {
+  owner = owner || ''; group = group || '';
+  const tr = document.createElement('tr');
+  const tdCheck = document.createElement('td');
+  if (!isDir || act === 'renter') {
+    if (name !== '..') {
+      const cb = document.createElement('input');
+      cb.type = 'checkbox'; cb.className = 'fcheck';
+      cb.dataset.path = full; cb.dataset.dir = isDir;
+      cb.onclick = e => e.stopPropagation();
+      tdCheck.appendChild(cb);
+    }
+  }
+  const tdName = document.createElement('td');
+  tdName.textContent = name;
+  if (isDir) tdName.className = 'dirname';
+  tdName.dataset.act = act; tdName.dataset.path = full;
+  if (full && name !== '..') tdName.draggable = true; // 远端行可拖拽 → 拖到左栏即下载
+  const tdSize = document.createElement('td'); tdSize.textContent = size;
+  const tdMt = document.createElement('td'); tdMt.textContent = mtime;
+  // 所属用户 / 用户组（服务端未提供 UID/GID 时留空）
+  const tdOwner = document.createElement('td'); tdOwner.textContent = owner;
+  const tdGroup = document.createElement('td'); tdGroup.textContent = group;
+  const tdDel = document.createElement('td');
+  if (name !== '..') {
+    const del = document.createElement('span');
+    del.className = 'del'; del.textContent = '删';
+    del.dataset.act = 'rdel'; del.dataset.path = full; del.dataset.dir = isDir;
+    tdDel.appendChild(del);
+  }
+  tr.append(tdCheck, tdName, tdSize, tdMt, tdOwner, tdGroup, tdDel);
+  return tr;
+}
+function wrapTable(tb) {
+  const t = document.createElement('table');
+  const head = document.createElement('tr');
+  // 表头与排序键的映射（'' 表头是勾选列/操作列，不参与排序）
+  const sortCols = { '名称': 'name', '大小': 'size', '修改时间': 'mtime', '所有者': 'owner', '用户组': 'group' };
+  ['','名称','大小','修改时间','所有者','用户组',''].forEach(h => {
+    const th = document.createElement('th');
+    const key = sortCols[h];
+    if (key) {
+      th.classList.add('sortable');
+      th.title = '点击按此列排序';
+      th.textContent = h + (rSortKey === key ? (rSortAsc ? ' ▲' : ' ▼') : '');
+      th.onclick = () => {
+        if (rSortKey === key) rSortAsc = !rSortAsc;
+        else { rSortKey = key; rSortAsc = true; }
+        if (lastRemote) renderRemote(lastRemote.S, lastRemote.entries); // 用缓存重渲染，不重新请求
+      };
+    } else {
+      th.textContent = h;
+    }
+    head.appendChild(th);
+  });
+  t.appendChild(head); t.appendChild(tb);
+  return t;
+}
+function renderListErr(id, msg) { $(id).innerHTML = '<div class="listErr">' + esc(msg) + '</div>'; }
+// rparent 远端 POSIX 路径上一级
+function rparent(p) {
+  if (!p || p === '/') return '/';
+  const q = p.replace(/\/+$/, '');
+  const i = q.lastIndexOf('/');
+  return i <= 0 ? '/' : q.slice(0, i);
+}
+// 远端列表事件委托
+$('fileList').onclick = e => {
+  const S = curSess(); if (!S) return;
+  const el = e.target.closest('[data-act]');
+  if (!el) return;
+  const p = el.dataset.path;
+  switch (el.dataset.act) {
+    case 'renter': loadFiles(p); break; // 目录：点击进入
+    case 'rdel': remoteDeleteMany([p]); break;
+    // 文件点击不再触发下载（下载请用右键菜单/拖拽）
+  }
+};
+// remoteDeleteMany 批量删除远端条目（path 列表），目录递归删除
+async function remoteDeleteMany(paths) {
+  const S = curSess(); if (!S || !paths || !paths.length) return;
+  const names = paths.map(baseName).join('、');
+  const ok = await confirmBox(`确认删除远端 ${paths.length} 项？目录将递归删除，且不可恢复。`, {
+    title: '删除远端对象', okText: '删除', danger: true, detail: paths.map(baseName),
+    hint: names.length > 40 ? '' : names,
+  });
+  if (!ok) return;
+  const resp = await fetch('/api/sftp/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session: S.id, paths }) });
+  const d = await resp.json().catch(() => ({}));
+  if (resp.ok && d.ok) {
+    toast(`已删除 ${d.deleted} 项` + (d.failed ? `，失败 ${d.failed}` : ''), d.failed ? 'warn' : 'ok', { title: '删除远端对象' });
+    loadFiles(curSess().curPath);
+  } else {
+    toast((d.errors && d.errors.length) ? d.errors.join('；') : '删除失败', 'err', { title: '删除远端对象' });
+  }
+}
+$('goBtn').onclick = () => loadFiles($('sftpPath').value.trim() || '/');
+$('upBtn').onclick = () => { const S = curSess(); if (S) loadFiles(rparent(S.curPath)); };
+$('refreshBtn').onclick = () => { const S = curSess(); if (S) loadFiles(S.curPath); };
+$('sftpPath').onkeydown = e => { if (e.key === 'Enter') $('goBtn').click(); };
+
+// ============ 剪贴板 ============
+let clipHasItems = false, clipCut = false, clipItems = []; // 程序内剪贴板状态（供右键菜单/Ctrl+V 判断）；clipItems 含每条的 {session,path,is_dir}
+let osClipFiles = [];   // 操作系统原生剪贴板中的文件/目录（资源管理器/访达复制），每项 {path,is_dir}
+let osClipHasFiles = false;
+// refreshOsClipboard 读取操作系统原生剪贴板文件列表（在粘贴前调用，确保拿到最新复制内容）
+async function refreshOsClipboard() {
+  try {
+    const d = await (await fetch('/api/clipboard/os-files')).json();
+    osClipFiles = (d.files || []).filter(f => f && f.path);
+    osClipHasFiles = osClipFiles.length > 0;
+  } catch (_) { osClipFiles = []; osClipHasFiles = false; }
+}
+// pasteOsToRemote 把系统剪贴板里的本机文件/目录上传到远端 destDir（登记为一条传输任务）
+async function pasteOsToRemote(destDir) {
+  const S = curSess(); if (!S || !osClipHasFiles) return;
+  const names = osClipFiles.map(f => baseName(f.path));
+  const overwrite = await resolveOverwrite('remote', destDir, names);
+  const label = names.slice(0, 3).join(', ') + (names.length > 3 ? `… 等 ${names.length} 项` : '');
+  const t = newXferTask({
+    dir: 'up', name: '剪贴板: ' + label, url: '/api/clipboard/upload-os',
+    body: { session: S.id, dest_dir: destDir, paths: osClipFiles.map(f => f.path), overwrite },
+    after: () => { const c = curSess(); if (c) loadFiles(c.curPath); },
+  });
+  return runXferTask(t, false);
+}
+async function refreshClip() {
+  try {
+    const d = await (await fetch('/api/clipboard')).json();
+    clipItems = d.items || [];
+    const n = clipItems.length;
+    clipHasItems = n > 0; clipCut = !!d.cut;
+    $('clipInfo').innerHTML = n ? `剪贴板：<b>${n}</b> 项 · ${clipCut ? '剪切' : '复制'}` : '剪贴板：空';
+  } catch (_) {}
+}
+function selectedItems() { const S = curSess(); if (!S) return []; return [...document.querySelectorAll('.fcheck:checked')].map(c => ({ session: S.id, path: c.dataset.path, is_dir: c.dataset.dir === 'true' })); }
+async function clipSet(cut) {
+  const S = curSess();
+  if (!S) { toast('请先建立 SSH 连接', 'warn'); return; }
+  const items = selectedItems();
+  if (!items.length) { toast('请先勾选要' + (cut ? '剪切' : '复制') + '的文件或目录', 'warn', { title: '剪贴板' }); return; }
+  await fetch('/api/clipboard/set', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items, cut }) });
+  toast((cut ? '已剪切 ' : '已复制 ') + items.length + ' 项到程序内剪贴板', 'ok', { title: '剪贴板' });
+  refreshClip();
+  document.querySelectorAll('.fcheck:checked').forEach(c => c.checked = false);
+}
+
+// pasteClip 把程序内剪贴板内容粘贴到远端目录 dest（overwrite=true 覆盖同名）
+async function pasteClip(dest, overwrite) {
+  const S = curSess(); if (!S || !clipHasItems) return;
+  const r = await fetch('/api/clipboard/paste', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session: S.id, dest, overwrite: !!overwrite }) });
+  const d = await r.json().catch(() => ({}));
+  if (r.ok) toast(`粘贴完成：成功 ${d.copied} 失败 ${d.failed}` + (d.skipped ? ` 跳过 ${d.skipped}` : '') + (d.error ? ' · ' + d.error : ''), (d.failed || d.skipped) ? 'warn' : 'ok', { title: '粘贴到远端' });
+  else toast(d.error || '粘贴失败', 'err', { title: '粘贴到远端' });
+  loadFiles(S.curPath); refreshClip();
+}
+// pasteToLocal 把程序内剪贴板落到本机目录 dest（overwrite=true 覆盖同名）：
+// 远端条目=下载到本机；本地条目=本机内复制（后端 paste-local 均已支持）。
+// 本地→本地粘贴不依赖 SSH 会话，故不再要求 curSess()。
+async function pasteToLocal(destDir, overwrite) {
+  if (!clipHasItems) return;
+  try {
+    const r = await fetch('/api/clipboard/paste-local', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dest: destDir, overwrite: !!overwrite }) });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok) toast(`粘贴完成：成功 ${d.copied} 失败 ${d.failed}` + (d.skipped ? ` 跳过 ${d.skipped}` : '') + (d.error ? ' · ' + d.error : ''), (d.failed || d.skipped) ? 'warn' : 'ok', { title: '粘贴到本地' });
+    else toast(d.error || '粘贴失败', 'err', { title: '粘贴到本地' });
+    loadLocal(destDir || localCur); refreshClip();
+  } catch (e) { toast('粘贴失败: ' + e.message, 'err', { title: '粘贴到本地' }); }
+}
+// 剪贴板内条目的顶层基名（远端与本地来源都算，供粘贴前的覆盖冲突检测）
+function clipRemoteNames() { return (clipItems || []).map(i => baseName(i.path)); }
+// 目标存在性判定 + 覆盖提示：返回 overwrite 决策（true=覆盖，false=跳过已存在项）
+async function resolveOverwrite(destSide, dir, names) {
+  const conflicts = [];
+  for (const n of names) { if (await destExists(destSide, dir, n)) conflicts.push(n); }
+  if (!conflicts.length) return true;
+  return await confirmBox(`目标目录已有 ${conflicts.length} 项同名对象。`, {
+    title: '存在同名对象', kind: 'warn', okText: '覆盖', cancelText: '跳过',
+    detail: conflicts, hint: '「覆盖」将替换同名对象，「跳过」则只传输不冲突的项。',
+  });
+}
+async function destExists(destSide, dir, name) {
+  let p;
+  try { p = destSide === 'local' ? joinLocalPath(dir, name) : joinRemotePath(dir, name); } catch (_) { return false; }
+  const url = destSide === 'local'
+    ? `/api/local/exists?path=${encodeURIComponent(p)}`
+    : `/api/sftp/exists?session=${encodeURIComponent(curSess().id)}&path=${encodeURIComponent(p)}`;
+  try { const d = await (await fetch(url)).json(); return !!d.exists; } catch (_) { return false; }
+}
+function joinLocalPath(dir, name) {
+  if (!dir) return name;
+  // 分隔符以后端回传的 localMeta.sep 为准；仅在未知时按目录内容猜（兼容旧后端）
+  const sep = localMeta.sep || (dir.includes('\\') ? '\\' : '/');
+  return dir.replace(/[\\/]+$/, '') + sep + name;
+}
+function joinRemotePath(dir, name) {
+  if (!dir || dir === '/') return '/' + name;
+  return dir.replace(/\/+$/, '') + '/' + name;
+}
+// 带覆盖提示的粘贴封装
+async function pasteClipResolved(dest) { await pasteClip(dest, await resolveOverwrite('remote', dest, clipRemoteNames())); }
+async function pasteToLocalResolved(destDir) { await pasteToLocal(destDir, await resolveOverwrite('local', destDir, clipRemoteNames())); }
+
+// remoteOpenText 「文本打开」：不落盘快速查看远端文本文件（只读，最多前 2 MiB）。
+// 服务端判二进制（前 8 KiB 含 NUL）返回 415 → 提示改用下载；非 UTF-8 提示可能乱码。
+async function remoteOpenText(p) {
+  const S = curSess(); if (!S || !p || p === '..') return;
+  $('textTitle').textContent = '文本打开 — ' + baseName(p);
+  $('textMeta').textContent = p;
+  $('textHint').textContent = '读取中…';
+  $('textView').textContent = '';
+  $('textModal').classList.add('show');
+  let d;
+  try {
+    d = await (await fetch(`/api/sftp/read-text?session=${encodeURIComponent(S.id)}&path=${encodeURIComponent(p)}`)).json();
+  } catch (e) {
+    $('textHint').textContent = '';
+    toast('文本打开失败: ' + e.message, 'err', { title: '文本打开' });
+    $('textModal').classList.remove('show');
+    return;
+  }
+  if (!d || d.error) {
+    $('textHint').textContent = '';
+    toast((d && d.error) || '读取失败', 'err', { title: '文本打开' });
+    $('textModal').classList.remove('show');
+    return;
+  }
+  const fmtSize = n => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(2) + ' MB';
+  const meta = [fmtSize(d.size)];
+  if (d.truncated) meta.push('仅显示前 2 MiB');
+  if (!d.valid_utf8) meta.push('含非 UTF-8 字节（如 GBK），中文可能乱码');
+  $('textMeta').textContent = p + ' · ' + meta.join(' · ');
+  $('textView').textContent = d.content || '';
+  $('textHint').textContent = '只读视图';
+  window._textOpenContent = d.content || '';
+}
+// 复制全文：优先系统剪贴板（走后端 OS 接口，WebView 内 navigator.clipboard 不可靠）
+$('textCopyBtn').onclick = async () => {
+  try {
+    await fetch('/api/clipboard/os-text', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: window._textOpenContent || '' }) });
+    toast('已复制全文到系统剪贴板', 'ok', { title: '文本打开' });
+  } catch (e) { toast('复制失败: ' + e.message, 'err', { title: '文本打开' }); }
+};
+
+// remoteMkdir 在远端当前目录下新建目录
+async function remoteMkdir() {
+  const S = curSess(); if (!S) return;
+  const name = await promptBox('新目录名', '', {
+    title: '新建远端目录', okText: '创建', hint: '将创建于 ' + S.curPath,
+    validate: v => (/[\\/]/.test(v) ? '目录名不能包含路径分隔符' : ''),
+  });
+  if (!name) return;
+  const r = await fetch('/api/sftp/mkdir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session: S.id, path: (S.curPath === '/' ? '' : S.curPath) + '/' + name }) });
+  const d = await r.json().catch(() => ({}));
+  if (r.ok && d.ok !== false) toast('已创建目录「' + name + '」', 'ok');
+  else toast(d.error || '创建目录失败', 'err', { title: '新建远端目录' });
+  loadFiles(S.curPath);
+}
+
+// remoteRename 重命名远端单个文件/目录（同目录内改新名）
+async function remoteRename(p) {
+  const S = curSess(); if (!S || !p || p === '..') return;
+  const old = baseName(p);
+  const name = await promptBox('重命名为', old, {
+    title: '重命名', okText: '重命名', hint: '所在目录：' + rparent(p),
+    validate: v => (/[\\/]/.test(v) ? '名称不能包含路径分隔符' : ''),
+  });
+  if (name === null) return;
+  const nn = name.trim();
+  if (!nn || nn === old) return;
+  const r = await fetch('/api/sftp/rename', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session: S.id, path: p, new_name: nn }) });
+  const d = await r.json().catch(() => ({}));
+  if (r.ok && d.ok) { toast('已重命名为「' + nn + '」', 'ok'); loadFiles(S.curPath); }
+  else toast(d.error || '重命名失败', 'err', { title: '重命名' });
+}
+
+// remoteProps 打开「属性」对话框：展示对象属性并允许修改权限（r/w/x）
+async function remoteProps(p) {
+  const S = curSess(); if (!S || !p || p === '..') return;
+  let d;
+  try {
+    d = await (await fetch(`/api/sftp/stat?session=${encodeURIComponent(S.id)}&path=${encodeURIComponent(p)}`)).json();
+  } catch (e) { toast('获取属性失败: ' + e.message, 'err', { title: '属性' }); return; }
+  if (!d || d.error) { toast((d && d.error) || '获取属性失败', 'err', { title: '属性' }); return; }
+  const perm = (d.perm | 0) & 0o777;
+  window._propPath = d.path;
+  $('propTitle').textContent = (d.is_dir ? '目录属性' : '文件属性') + ' — ' + d.name;
+  $('propHint').textContent = '';
+  // 每行三个权限复选框：值取自权限位（bit = 位数）
+  const permRow = (label, shift) => {
+    const mk = (bit, txt) => `<td><label><input type="checkbox" class="pchk" data-bit="${bit}" ${(perm >> bit) & 1 ? 'checked' : ''}> ${txt}</label></td>`;
+    return `<tr><td>${label}</td>${mk(shift + 2, '读 (r)')}${mk(shift + 1, '写 (w)')}${mk(shift, '执行 (x)')}</tr>`;
+  };
+  // 所属用户 / 用户组：优先显示「名称 (ID)」；服务端未提供 UID/GID 时显示「—」
+  const idLabel = (name, id) => (name ? esc(name) + ` <span class="dim">(${id})</span>` : '<span class="dim">—</span>');
+  $('propBody').innerHTML = `
+    <table class="kv">
+      <tr><td>名称</td><td>${esc(d.name)}</td></tr>
+      <tr><td>路径</td><td>${esc(d.path)}</td></tr>
+      <tr><td>类型</td><td>${d.is_dir ? '目录' : '文件'}</td></tr>
+      <tr><td>大小</td><td>${d.size} 字节</td></tr>
+      <tr><td>所有者</td><td>${idLabel(d.owner, d.uid)}</td></tr>
+      <tr><td>用户组</td><td>${idLabel(d.group, d.gid)}</td></tr>
+      <tr><td>修改时间</td><td>${new Date(d.mod_time).toLocaleString()}</td></tr>
+      <tr><td>权限</td><td><code id="propMode">${esc(d.mode)}</code> · <span id="propOct">${perm.toString(8).padStart(3, '0')}</span></td></tr>
+    </table>
+    <table class="permTbl">
+      <tr><th>对象</th><th>读</th><th>写</th><th>执行</th></tr>
+      ${permRow('所有者 (u)', 6)}
+      ${permRow('用户组 (g)', 3)}
+      ${permRow('其他 (o)', 0)}
+    </table>`;
+  const syncOct = () => {
+    let np = 0;
+    $('propBody').querySelectorAll('.pchk:checked').forEach(c => np |= (1 << (+c.dataset.bit)));
+    $('propOct').textContent = np.toString(8).padStart(3, '0');
+  };
+  $('propBody').querySelectorAll('.pchk').forEach(cb => cb.onchange = syncOct);
+  $('propModal').classList.add('show');
+}
+
+// 应用权限：把当前勾选的 r/w/x 组装成八进制权限位提交
+$('propApply').onclick = async () => {
+  const S = curSess(); if (!S || !window._propPath) return;
+  let np = 0;
+  $('propBody').querySelectorAll('.pchk:checked').forEach(c => np |= (1 << (+c.dataset.bit)));
+  const r = await fetch('/api/sftp/chmod', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session: S.id, path: window._propPath, perm: np }) });
+  const d = await r.json().catch(() => ({}));
+  if (r.ok && d.ok) { toast('权限已更新为 ' + np.toString(8).padStart(3, '0'), 'ok', { title: '属性' }); $('propModal').classList.remove('show'); loadFiles(S.curPath); }
+  else toast(d.error || '修改权限失败', 'err', { title: '属性' });
+};
+
+// ============ 远端右键菜单（新建目录 / 复制 / 剪切 / 粘贴 / 删除 / 刷新） ============
+const ctxMenu = $('ctxMenu');
+let lastCtxX = 0, lastCtxY = 0; // 最近一次右键坐标，供剪贴板刷新后原地更新菜单
+function hideCtxMenu() { ctxMenu.style.display = 'none'; }
+function showCtxMenu(x, y, items) {
+  ctxMenu.innerHTML = '';
+  for (const it of items) {
+    if (it === '-') { ctxMenu.appendChild(document.createElement('hr')); continue; }
+    const d = document.createElement('div');
+    d.className = 'mi' + (it.dis ? ' dis' : '');
+    d.textContent = it.label;
+    if (!it.dis) d.onclick = () => { hideCtxMenu(); it.fn(); };
+    ctxMenu.appendChild(d);
+  }
+  ctxMenu.style.display = 'block';
+  const rect = ctxMenu.getBoundingClientRect();
+  ctxMenu.style.left = Math.max(4, Math.min(x, innerWidth - rect.width - 6)) + 'px';
+  ctxMenu.style.top = Math.max(4, Math.min(y, innerHeight - rect.height - 6)) + 'px';
+}
+document.addEventListener('click', hideCtxMenu);
+window.addEventListener('blur', hideCtxMenu);
+document.addEventListener('keydown', e => { if (e.key === 'Escape') hideCtxMenu(); });
+
+// buildFileMenu 依据当前（已缓存的）剪贴板状态构建远端右键菜单项。
+// 注意：该函数不发起任何网络请求，保证调用方能「同步」立即弹菜单，
+// 把系统剪贴板刷新（fetch /api/clipboard/os-files）留到后台异步完成后再原地更新。
+function buildFileMenu(S, rowPath, rowIsDir, pasteDest, hasSel, single) {
+  const srcSess = (clipItems[0] && clipItems[0].session) ? clipItems[0].session : '';
+  const crossSess = clipHasItems && srcSess && srcSess !== S.id;
+  const srcName = crossSess ? (sessions.get(srcSess) ? sessions.get(srcSess).name : '另一会话') : '';
+  const pasteLabel = crossSess
+    ? `粘贴到此（来自 ${srcName}）`
+    : (rowPath && rowIsDir ? '粘贴程序内到此目录' : '粘贴程序内到此');
+  const items = [
+    { label: '新建目录', fn: remoteMkdir },
+    '-',
+    { label: '文本打开', dis: !single || rowIsDir, fn: () => remoteOpenText(rowPath) },
+    { label: '重命名', dis: !single, fn: () => remoteRename(rowPath) },
+    { label: '属性', dis: !single, fn: () => remoteProps(rowPath) },
+    '-',
+    { label: '复制', dis: !hasSel, fn: () => clipSet(false) },
+    { label: '剪切', dis: !hasSel, fn: () => clipSet(true) },
+    { label: '粘贴系统文件' + (osClipHasFiles ? ` (${osClipFiles.length})` : ''), dis: !osClipHasFiles, fn: () => pasteOsToRemote(pasteDest) },
+    { label: pasteLabel, dis: !clipHasItems, fn: () => pasteClipResolved(pasteDest) },
+  ];
+  if (selectedItems().length > 0) {
+    items.push('-');
+    items.push({ label: `删除选中 (${selectedItems().length})`, fn: () => remoteDeleteMany(selectedItems().map(i => i.path)) });
+  } else if (rowPath && rowPath !== '..') {
+    items.push('-');
+    items.push({ label: '删除', fn: () => remoteDeleteMany([rowPath]) });
+  }
+  items.push({ label: '刷新', fn: () => loadFiles(S.curPath) });
+  return items;
+}
+
+$('fileList').addEventListener('contextmenu', e => {
+  e.preventDefault();
+  const S = curSess(); if (!S) return;
+  const row = e.target.closest('tr');
+  const nameTd = row ? row.querySelector('td[data-act]') : null;
+  const rowPath = nameTd ? nameTd.dataset.path : null;
+  const rowIsDir = nameTd ? nameTd.dataset.act === 'renter' : false;
+  // 右键文件行且当前无勾选时，自动勾选该行作为复制/剪切对象
+  if (rowPath && rowPath !== '..' && !rowIsDir && !document.querySelector('.fcheck:checked')) {
+    const cb = row.querySelector('.fcheck');
+    if (cb) cb.checked = true;
+  }
+  const hasSel = !!selectedItems().length;
+  const pasteDest = (rowPath && rowIsDir) ? rowPath : S.curPath;
+  const single = rowPath && rowPath !== '..';
+  lastCtxX = e.clientX; lastCtxY = e.clientY;
+  // 关键：先「同步」弹出菜单（基于已缓存的剪贴板状态），不等待任何网络请求。
+  // 即便 /api/clipboard/os-files 偶发卡顿/超时（Windows 读系统剪贴板走 COM 易阻塞），
+  // 菜单也必定即时出现；剪贴板状态在后台刷新后再原地更新。
+  showCtxMenu(lastCtxX, lastCtxY, buildFileMenu(S, rowPath, rowIsDir, pasteDest, hasSel, single));
+  refreshOsClipboard().then(() => {
+    // 仅当菜单仍开着时才原地刷新（用最新剪贴板状态重建），避免覆盖用户已选中的菜单项
+    if (ctxMenu.style.display === 'block') {
+      showCtxMenu(lastCtxX, lastCtxY, buildFileMenu(S, rowPath, rowIsDir, pasteDest, hasSel, single));
+    }
+  }).catch(() => {});
+});
+
+// Ctrl+V：文件传输页触发粘贴（输入框内粘贴文本不受影响）。
+// 焦点在本地栏 → 粘贴程序内剪贴板（远端→本机下载）；否则（远端面板）→
+// 优先上传系统剪贴板里的文件/目录，无则粘贴程序内剪贴板。
+document.addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey) || (e.key !== 'v' && e.key !== 'V')) return;
+  if (anyModalOpen()) return; // 应用内对话框打开时不触发粘贴上传
+  const t = e.target;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+  const S = curSess(); if (!S) return;
+  if (t && t.closest && t.closest('#localList')) {
+    if (!clipHasItems) return;
+    e.preventDefault();
+    pasteToLocalResolved(localCur);
+  } else if ($('sftpPanel').classList.contains('active')) {
+    e.preventDefault();
+    (async () => {
+      await refreshOsClipboard();
+      if (osClipHasFiles) { await pasteOsToRemote(S.curPath); }
+      else if (clipHasItems) { await pasteClipResolved(S.curPath); }
+    })();
+  }
+});
+
+$('clipClearBtn').onclick = async () => { await fetch('/api/clipboard/set', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: [], cut: false }) }); refreshClip(); };
+
+// ============ 本地文件（左栏，绝对路径导航，跨平台） ============
+let localView = 'dir'; // 'dir'=目录视图 | 'drives'=盘符列表视图（仅 Windows 有实际内容）
+const isDriveRoot = p => /^[A-Za-z]:[\\/]?$/.test(p || '');
+// loadLocal 打开本机目录：路径分隔符、上级、是否根目录一律以后端回传为准，
+// 前端不做平台判断（Windows "C:\" / Linux-macOS "/" 行为一致）。
+// opts.silent=true 时失败不渲染错误（供启动时探测「上次目录」是否仍可用）。
+// opts.remember=false 时本次目录**不**写入「上次目录」记录（见 initLocalPanel：
+// 回退缺省目录时若照常上报，会把用户上次的目录永久覆盖成缺省目录）。
+// 返回 true 表示加载成功。
+async function loadLocal(p, opts) {
+  const silent = !!(opts && opts.silent);
+  const remember = !(opts && opts.remember === false);
+  localView = 'dir';
+  const want = (typeof p === 'string' && p) ? p : localCur;
+  try {
+    const url = '/api/local/ls' + (want ? '?path=' + encodeURIComponent(want) : '');
+    const resp = await fetch(url);
+    const data = await resp.json();
+    if (!resp.ok) {
+      if (silent) return false;
+      // 切换失败不动 localCur，且保留原列表（仅在首次加载时用整屏错误占位）
+      const msg = data.error || '读取本地目录失败';
+      if (want && $('localList').querySelector('table')) toast(msg, 'err', { title: '本地目录' });
+      else renderListErr('localList', msg);
+      return false;
+    }
+    localCur = data.path || want;                       // 后端恒返回绝对路径
+    localMeta = {
+      sep: data.sep || (localCur.includes('\\') ? '\\' : '/'),
+      parent: data.parent || '',
+      isRoot: !!data.is_root,
+      platform: data.platform || '',
+    };
+    $('localPath').value = localCur;
+    localLoaded = true;
+    renderLocal(data.entries || []);
+    if (remember) rememberLocalPath(localCur); // 记住本次目录，下次启动直接打开
+    return true;
+  } catch (e) {
+    if (!silent) renderListErr('localList', '本地目录错误: ' + e.message);
+    return false;
+  }
+}
+// ---- 本机目录的记忆（持久化在后端 ~/.123go/config.json 的 local_path）----
+let localStartPath = '';  // 启动时定位到的目录（空 = 首次运行，回落到用户主目录）
+let localPathSaved = '';  // 最近一次已上报服务端的值，避免重复写盘
+let localPathTimer = null;
+function rememberLocalPath(p) {
+  if (!p || p === localPathSaved) return;
+  localPathSaved = p;      // 先占位：连续导航只有最后一次会真正上报
+  if (localPathTimer) clearTimeout(localPathTimer);
+  localPathTimer = setTimeout(async () => {
+    try {
+      const r = await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ local_path: localPathSaved }) });
+      if (!r.ok) localPathSaved = ''; // 失败则允许后续导航重试
+    } catch (_) { localPathSaved = ''; }
+  }, 500);
+}
+// initLocalPanel 启动（或首次打开本机栏）时定位目录：
+// ① 有记录且当前可用 → 直接打开该目录；
+// ② 有记录但不可用（目录被删/改名、U 盘或网络盘未挂载）→ 本次打开缺省目录（用户主目录）
+//    并提示，但**保留记录**（不写盘）：等目录恢复可用后自动重新生效；
+// ③ 从未记录过（首次运行）→ 打开缺省目录，同样不写盘（避免用缺省值污染记录）。
+async function initLocalPanel() {
+  const d = await fetchSettings();
+  const p = (d && typeof d.local_path === 'string') ? d.local_path : '';
+  localStartPath = p;
+  localPathSaved = p;
+  if (p) {
+    // 后端已判定不可用时，不必再发一次注定失败的请求
+    if (d.local_path_valid !== false && await loadLocal(p, { silent: true })) return;
+    toast('上次的目录暂不可用：' + p + '，本次已打开主目录（记录已保留，恢复后自动生效）', 'warn', { title: '本机目录' });
+    await loadLocal('', { remember: false });
+    return;
+  }
+  await loadLocal('', { remember: false });
+}
+// loadDrives 打开盘符/根列表（Windows：枚举本地盘符；非 Windows：返回 "/"）
+async function loadDrives() {
+  try {
+    const d = await (await fetch('/api/local/drives')).json();
+    localView = 'drives';
+    localLoaded = true;
+    if (d.sep || d.platform) localMeta = Object.assign({}, localMeta, { sep: d.sep || localMeta.sep, platform: d.platform || localMeta.platform });
+    $('localPath').value = d.platform === 'windows' ? '此电脑（选择盘符）' : '根目录';
+    const tb = document.createElement('tbody');
+    (d.drives || []).forEach(dr => tb.appendChild(localRow(dr, d.platform === 'windows' ? '本地磁盘' : '文件系统根', '', 'lenter', dr)));
+    $('localList').innerHTML = '';
+    const t = document.createElement('table');
+    const head = document.createElement('tr');
+    ['名称', '类型', ''].forEach(h => { const th = document.createElement('th'); th.textContent = h; head.appendChild(th); });
+    t.appendChild(head); t.appendChild(tb);
+    $('localList').appendChild(t);
+  } catch (e) { renderListErr('localList', '盘符枚举失败: ' + e.message); }
+}
+// localGoUp 上级：已到根时 Windows 回到盘符列表，POSIX 原地不动
+function localGoUp() {
+  if (localView === 'drives') return; // 已是顶级
+  if (localMeta.isRoot || isDriveRoot(localCur)) {
+    if (localMeta.platform === 'windows') loadDrives();
+    return;
+  }
+  loadLocal(localMeta.parent || lparent(localCur));
+}
+function renderLocal(entries) {
+  entries.sort((a, b) => (b.is_dir - a.is_dir) || a.name.localeCompare(b.name));
+  const tb = document.createElement('tbody');
+  if (localCur) tb.appendChild(localRow('..', '', '', 'lup'));
+  for (const e of entries) {
+    const full = e.path || localJoin(localCur, e.name); // 优先用后端给的绝对路径
+    tb.appendChild(localRow(e.name, e.is_dir ? '' : fmtSize(e.size), new Date(e.mod_time).toLocaleString(), e.is_dir ? 'lenter' : 'ldl', full));
+  }
+  $('localList').innerHTML = '';
+  const t = document.createElement('table');
+  const head = document.createElement('tr');
+  ['','名称','大小','修改时间'].forEach(h => { const th = document.createElement('th'); th.textContent = h; head.appendChild(th); });
+  t.appendChild(head); t.appendChild(tb);
+  $('localList').appendChild(t);
+}
+function localRow(name, size, mtime, act, full) {
+  const tr = document.createElement('tr');
+  const showOps = act !== 'lup' && localView !== 'drives' && !!full; // 盘符视图/上级行不显示勾选与删除
+  const tdName = document.createElement('td');
+  tdName.textContent = name;
+  if (act === 'lenter') tdName.className = 'dirname';
+  // 导航路径：盘符视图与目录视图都需设置 path（盘符行点击应切换到该盘）。
+  if (act !== 'lup' && !!full) tdName.dataset.path = full;
+  tdName.dataset.act = act;
+  const tdSize = document.createElement('td'); tdSize.textContent = size;
+  const tdMt = document.createElement('td'); tdMt.textContent = mtime;
+  // 盘符视图与上级行不需要勾选/删除，直接返回三列行，避免表头错位
+  if (!showOps) {
+    tr.append(tdName, tdSize, tdMt);
+    return tr;
+  }
+  // 勾选框（用于批量删除 / 多选拖拽）
+  const tdCheck = document.createElement('td');
+  const cb = document.createElement('input');
+  cb.type = 'checkbox'; cb.className = 'lcheck';
+  cb.dataset.path = full; cb.dataset.dir = act === 'lenter';
+  cb.onclick = e => e.stopPropagation();
+  tdCheck.appendChild(cb);
+  tr.append(tdCheck, tdName, tdSize, tdMt);
+  // 整个文件/目录行可拖拽 → 拖到远端栏即上传（文件与目录均可；上级行/盘符行不拖）
+  if (act !== 'lup' && !!full) tr.draggable = true;
+  return tr;
+}
+// lparent 本地路径上一级（分隔符取本机实际分隔符；已到根返回根自身）
+function lparent(p) {
+  if (!p) return p;
+  if (p === localCur && localMeta.parent) return localMeta.parent; // 后端权威上级
+  const sep = localMeta.sep || (p.includes('\\') ? '\\' : '/');
+  const q = p.replace(/[\\/]+$/, '');
+  if (/^[A-Za-z]:$/.test(q)) return q + sep;      // "C:" → "C:\"
+  const i = Math.max(q.lastIndexOf('\\'), q.lastIndexOf('/'));
+  if (i < 0) return q || sep;
+  const up = q.slice(0, i);
+  if (!up) return sep;                             // "/home" 的上级是 "/"
+  if (/^[A-Za-z]:$/.test(up)) return up + sep;     // "C:\Users" 的上级是 "C:\"
+  return up;
+}
+// localJoin 拼本地子路径：分隔符一律用本机分隔符（Linux/macOS 为 "/"，Windows 为 "\"）
+function localJoin(dir, name) { return joinLocalPath(dir, name); }
+// 本地列表事件委托
+$('localList').onclick = e => {
+  const el = e.target.closest('[data-act]');
+  if (!el) return;
+  switch (el.dataset.act) {
+    case 'lup': localGoUp(); break;
+    case 'lenter': loadLocal(el.dataset.path); break;
+  }
+};
+$('localGoBtn').onclick = () => loadLocal($('localPath').value.trim());
+$('localPath').onkeydown = e => { if (e.key === 'Enter') $('localGoBtn').click(); };
+$('localUpBtn').onclick = localGoUp;
+$('localRefreshBtn').onclick = () => loadLocal(localCur);
+$('pasteLocalBtn').onclick = () => pasteToLocalResolved(localCur);
+$('localDelSelBtn').onclick = () => {
+  const sel = [...document.querySelectorAll('.lcheck:checked')].map(c => c.dataset.path);
+  if (!sel.length) { toast('请先勾选要删除的本机文件或目录', 'warn', { title: '删除' }); return; }
+  localDeleteMany(sel);
+};
+
+// localDeleteMany 批量删除本地条目（path 列表），文件与目录均用 RemoveAll 递归删除
+async function localDeleteMany(paths) {
+  if (!paths || !paths.length) return;
+  const names = paths.map(baseName).join('、');
+  const ok = await confirmBox(`确认删除本机 ${paths.length} 项？目录将递归删除，且不进入回收站。`, {
+    title: '删除本机对象', kind: 'warn', okText: '删除', danger: true, detail: paths.map(baseName),
+    hint: names.length > 40 ? '' : names,
+  });
+  if (!ok) return;
+  const resp = await fetch('/api/local/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ paths }) });
+  const d = await resp.json().catch(() => ({}));
+  if (resp.ok && d.ok) {
+    toast(`已删除本机 ${d.deleted} 项` + (d.failed ? `，失败 ${d.failed}` : ''), d.failed ? 'warn' : 'ok', { title: '删除本机对象' });
+    loadLocal(localCur);
+  } else {
+    toast((d.errors && d.errors.length) ? d.errors.join('；') : '删除失败', 'err', { title: '删除本机对象' });
+  }
+}
+
+// 本地栏右键菜单：复制 / 粘贴 / 删除选中 / 删除 / 刷新 / 上级 / 上传
+$('localList').addEventListener('contextmenu', e => {
+  e.preventDefault();
+  const row = e.target.closest('tr');
+  const nameTd = row ? row.querySelector('td[data-act]') : null;
+  const rowPath = nameTd ? nameTd.dataset.path : null;
+  const rowIsDir = nameTd ? nameTd.dataset.act === 'lenter' : false;
+  const sel = [...document.querySelectorAll('.lcheck:checked')].map(c => c.dataset.path);
+  // 复制对象：优先勾选的多项；否则若右键落在具体文件/目录行则复制那一项
+  const copyTargets = sel.length ? sel : (rowPath && localView !== 'drives' ? [rowPath] : []);
+  const hasLocalClip = (clipItems || []).some(i => !i.session); // 剪贴板里有本机条目 → 粘贴即本机内复制
+  const items = [
+    { label: hasLocalClip ? '粘贴（本机复制）' : '粘贴到本地', dis: !clipHasItems || localView === 'drives', fn: () => pasteToLocalResolved(localCur) },
+    '-',
+    { label: '刷新', fn: () => loadLocal(localCur) },
+    { label: '上级', fn: localGoUp },
+  ];
+  if (copyTargets.length) {
+    items.push('-');
+    items.push({ label: `复制 (${copyTargets.length})`, fn: () => clipSetLocal(copyTargets) });
+  }
+  // 上传目标：优先选中的多项；否则若右键落在具体文件/目录行则上传那一项
+  const uploadPaths = sel.length ? sel : (rowPath ? [rowPath] : []);
+  if (uploadPaths.length) {
+    items.push('-');
+    items.push({ label: `上传到远端 (${uploadPaths.length})`, fn: () => uploadLocalMany(uploadPaths) });
+  }
+  if (sel.length) {
+    items.push('-');
+    items.push({ label: `删除选中 (${sel.length})`, fn: () => localDeleteMany(sel) });
+  } else if (rowPath) {
+    items.push('-');
+    items.push({ label: rowIsDir ? '删除目录' : '删除', fn: () => localDeleteMany([rowPath]) });
+  }
+  showCtxMenu(e.clientX, e.clientY, items);
+});
+
+// clipSetLocal 把本机条目放入程序内剪贴板（session 留空表示本地来源）：
+// 之后「粘贴到远端」= 上传，「粘贴到本地」= 本机内复制（后端 paste/paste-local 均已支持）。
+async function clipSetLocal(paths) {
+  if (!paths || !paths.length) { toast('请先勾选要复制的文件或目录', 'warn', { title: '剪贴板' }); return; }
+  // data-act 为 lenter 的是目录；与勾选框 dataset.dir 的判定保持一致
+  const items = paths.map(p => {
+    const cb = document.querySelector('.lcheck[data-path="' + CSS.escape(p) + '"]');
+    return { session: '', path: p, is_dir: cb ? cb.dataset.dir === 'true' : false };
+  });
+  await fetch('/api/clipboard/set', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items, cut: false }) });
+  toast('已复制 ' + items.length + ' 项到程序内剪贴板（粘贴到远端=上传，粘贴到本地=本机复制）', 'ok', { title: '剪贴板' });
+  refreshClip();
+  document.querySelectorAll('.lcheck:checked').forEach(c => c.checked = false);
+}
+
+// ============ 上传 ============
+$('localPickBtn').onclick = () => { if (!curSess()) { toast('请先建立 SSH 连接', 'warn'); return; } $('fileInput').click(); };
+$('fileInput').onchange = () => uploadFiles([...$('fileInput').files]);
+// 外部文件拖入上传：落点即远端文件列表 #fileList（见下方 DND 的 drop 处理），
+// 原独立 #dropZone 提示框已移除。
+async function uploadFiles(files) {
+  const S = curSess();
+  if (!S || !files.length) return;
+  for (const f of files) {
+    setStatus('上传中: ' + f.name, '');
+    const fd = new FormData();
+    fd.append('session', S.id);
+    fd.append('path', S.curPath);
+    fd.append('file', f);
+    const resp = await fetch('/api/sftp/upload', { method: 'POST', body: fd });
+    if (!resp.ok) { const d = await resp.json().catch(() => ({})); toast(d.error || '上传失败', 'err', { title: '上传' }); return; }
+  }
+  toast('上传完成（' + files.length + ' 个文件）', 'ok', { title: '上传' });
+  loadFiles(S.curPath);
+}
+function fmtSize(n) { if (n < 1024) return n + ' B'; if (n < 1048576) return (n / 1024).toFixed(1) + ' KB'; if (n < 1073741824) return (n / 1048576).toFixed(1) + ' MB'; return (n / 1073741824).toFixed(1) + ' GB'; }
+
+// ============ 左右两栏拖拽互传（文件/目录，NDJSON 进度流） ============
+const DND_LOCAL = 'application/x-123go-local';   // 拖拽载荷：本机条目
+const DND_REMOTE = 'application/x-123go-remote'; // 拖拽载荷：远端条目
+function hasType(e, t) { return [...e.dataTransfer.types].includes(t); }
+const baseName = p => p.replace(/[\\/]+$/, '').split(/[\\/]/).pop();
+
+// ============ 传输任务栏 ============
+// 每个上传/下载任务一条记录，实时显示进度，支持中止 / 续传（断点续传）/ 重试 / 删除，
+// 传输成功后短暂停留再自动移除。
+const xferTasks = new Map();          // id -> task
+let xferSeq = 0, xferRaf = 0;
+const XFER_DONE_LINGER = 3000;        // 完成后自动移除延时（ms），便于用户看到“已完成”
+const XFER_DIR = { up: { icon: '↑', label: '上传' }, down: { icon: '↓', label: '下载' } };
+
+function setXfer(msg, cls) { const b = $('xferSummary'); if (b) { b.textContent = msg; b.className = cls || ''; } }
+function scheduleXferRender() { if (xferRaf) return; xferRaf = requestAnimationFrame(() => { xferRaf = 0; renderXferTasks(); }); }
+
+// newXferTask 创建任务记录（不启动）；body 中的 session 会在每次运行时刷新为当前会话 id。
+function newXferTask(o) {
+  const t = {
+    id: 'xt' + (++xferSeq),
+    dir: o.dir,                 // 'up' | 'down'
+    name: o.name,
+    url: o.url,
+    body: o.body || {},
+    after: o.after || null,     // 每次运行结束后的回调（如刷新列表）
+    status: 'running',          // running | done | failed | aborted
+    bytes: 0, all: 0,
+    fileIdx: 0, files: 0, curFile: '',
+    err: '', ran: 0, ctrl: null, aborting: false, timer: 0,
+  };
+  xferTasks.set(t.id, t);
+  scheduleXferRender();
+  return t;
+}
+
+// taskRow 渲染单条任务行
+function taskRow(t) {
+  const d = XFER_DIR[t.dir] || XFER_DIR.up;
+  const pct = t.all > 0 ? Math.min(100, Math.round(t.bytes / t.all * 100))
+    : (t.status === 'running' ? 0 : 100);
+  const sizeTxt = t.all > 0 ? fmtSize(t.bytes) + ' / ' + fmtSize(t.all) : fmtSize(t.bytes);
+  const fileTxt = t.files ? `文件 ${Math.min(t.fileIdx, t.files)}/${t.files}` : (t.curFile || '');
+  const state = { running: '传输中', done: '已完成', failed: '失败', aborted: '已中止' }[t.status] || '';
+  const btns = [];
+  if (t.status === 'running') {
+    btns.push(`<button class="ghost" data-xact="abort" data-xid="${t.id}">中止</button>`);
+  } else if (t.status === 'failed' || t.status === 'aborted') {
+    btns.push(`<button class="ghost" data-xact="resume" data-xid="${t.id}">续传</button>`);
+    btns.push(`<button class="ghost" data-xact="retry" data-xid="${t.id}">重试</button>`);
+  }
+  btns.push(`<button class="ghost" data-xact="remove" data-xid="${t.id}">删除</button>`);
+  const tip = t.err ? esc(t.err) : esc(sizeTxt + ' · ' + fileTxt);
+  return `<div class="xRow ${t.status} ${t.dir}" data-xid="${t.id}">
+    <span class="xi" title="${d.label}">${d.icon}</span>
+    <span class="xn" title="${esc(t.name)}">${esc(t.name)}</span>
+    <span class="xprog" title="${tip}"><span class="xbar" style="width:${pct}%"></span></span>
+    <span class="xp">${pct}%</span>
+    <span class="xs" title="${tip}">${t.err ? esc(t.err) : esc(sizeTxt)}</span>
+    <span class="xst">${state}</span>
+    <span class="xb">${btns.join('')}</span>
+  </div>`;
+}
+function renderXferTasks() {
+  const box = $('xferTaskList'); if (!box) return;
+  box.innerHTML = [...xferTasks.values()].map(taskRow).join('');
+}
+// removeXferTask 移除任务；运行中的先中止，避免后台仍在传输。
+function removeXferTask(id) {
+  const t = xferTasks.get(id); if (!t) return;
+  if (t.timer) { clearTimeout(t.timer); t.timer = 0; }
+  if (t.ctrl) { t.aborting = true; try { t.ctrl.abort(); } catch (_) {} }
+  xferTasks.delete(id);
+  scheduleXferRender();
+}
+// 任务栏按钮（事件委托）
+$('xferTaskList').onclick = e => {
+  const btn = e.target.closest('[data-xact]'); if (!btn) return;
+  const t = xferTasks.get(btn.dataset.xid); if (!t) return;
+  switch (btn.dataset.xact) {
+    case 'abort': t.aborting = true; if (t.ctrl) { try { t.ctrl.abort(); } catch (_) {} } break;
+    case 'remove': removeXferTask(t.id); break;
+    case 'resume': runXferTask(t, true); break;   // 断点续传
+    case 'retry': runXferTask(t, false); break;   // 从头重传
+  }
+};
+$('xferClearBtn').onclick = () => {
+  [...xferTasks.values()].filter(t => t.status !== 'running').forEach(t => removeXferTask(t.id));
+};
+
+// streamTransfer 调用传输接口并逐行解析 NDJSON（进度行 prog / 结果行 file / 汇总行 done）
+async function streamTransfer(url, body, task) {
+  task.ctrl = new AbortController();
+  const resp = await fetch(url, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body), signal: task.ctrl.signal,
+  });
+  if (!resp.ok) { let d = {}; try { d = await resp.json(); } catch (_) {} throw new Error(d.error || ('HTTP ' + resp.status)); }
+  const reader = resp.body.getReader();
+  const dec = new TextDecoder();
+  let buf = '', last = null;
+  const handle = obj => {
+    if (obj.prog) {
+      task.bytes = obj.done || 0;
+      task.all = obj.total_size || 0;
+      task.curFile = obj.file || task.curFile;
+      scheduleXferRender();
+    } else if (obj.done) {
+      last = obj;
+    } else if (obj.file) {
+      task.files = obj.total || task.files;
+      task.fileIdx = obj.index || task.fileIdx;
+      task.curFile = obj.file;
+      if (obj.error) task.err = obj.file + ': ' + obj.error;
+      scheduleXferRender();
+    }
+  };
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    const lines = buf.split('\n');
+    buf = lines.pop();
+    for (const line of lines) {
+      const s = line.trim(); if (!s) continue;
+      try { handle(JSON.parse(s)); } catch (_) {}
+    }
+  }
+  if (buf.trim()) { try { handle(JSON.parse(buf.trim())); } catch (_) {} }
+  return last || { done: true, copied: 0, failed: task.status === 'running' ? 0 : 1 };
+}
+
+// runXferTask 启动/重跑任务；resume=true 时请求后端断点续传（依据目标端已有文件大小）。
+async function runXferTask(task, resume) {
+  if (task.status === 'running' && task.ran > 0) return; // 已在运行
+  task.ran++;
+  task.aborting = false;
+  task.err = '';
+  task.status = 'running';
+  task.fileIdx = 0;
+  if (!resume) task.bytes = 0;   // 重试（非续传）时进度归零
+  if (task.timer) { clearTimeout(task.timer); task.timer = 0; }
+  scheduleXferRender();
+  const S = curSess();
+  const body = Object.assign({}, task.body);
+  if (S) body.session = S.id;    // 会话可能重连过，用最新 id
+  if (resume) body.resume = true; else delete body.resume;
+  const label = (XFER_DIR[task.dir] || XFER_DIR.up).label;
+  setXfer(`${label}中${resume ? '（续传）' : ''}: ${task.name}`, '');
+  try {
+    const d = await streamTransfer(task.url, body, task);
+    task.summary = d;
+    if (task.aborting || (d && d.aborted)) {
+      task.status = 'aborted'; task.err = task.err || '已中止（可续传）';
+    } else if (d && d.failed > 0) {
+      task.status = 'failed'; task.err = task.err || ('失败 ' + d.failed + ' 项');
+    } else {
+      task.status = 'done';
+    }
+  } catch (e) {
+    if (task.aborting || (e && e.name === 'AbortError')) { task.status = 'aborted'; task.err = task.err || '已中止（可续传）'; }
+    else { task.status = 'failed'; task.err = (e && e.message) || '传输失败'; }
+  }
+  task.ctrl = null;
+  const ok = task.status === 'done';
+  const d = task.summary || {};
+  setXfer(ok
+    ? `${label}完成: ${task.name}（成功 ${d.copied || 0}${d.failed ? ' 失败 ' + d.failed : ''}${d.skipped ? ' 跳过 ' + d.skipped : ''}）`
+    : `${label}${task.status === 'aborted' ? '已中止' : '失败'}: ${task.name} — ${task.err || ''}`,
+    ok ? 'ok' : 'err');
+  if (task.after) { try { task.after(ok); } catch (_) {} }
+  scheduleXferRender();
+  // 传输完成即自动移除任务（短暂停留让用户看到“已完成”）
+  if (ok) task.timer = setTimeout(() => removeXferTask(task.id), XFER_DONE_LINGER);
+  return d;
+}
+
+// uploadLocalPath 上传单个本机文件/目录到远端目录（登记为一条传输任务）
+function uploadLocalPath(src, destDir, overwrite, reload = true) {
+  const S = curSess();
+  if (!S) { toast('请先建立 SSH 连接', 'warn'); return Promise.resolve(null); }
+  const dir = destDir || S.curPath;
+  const t = newXferTask({
+    dir: 'up', name: baseName(src), url: '/api/sftp/upload-local',
+    body: { session: S.id, src, dest_dir: dir, overwrite: !!overwrite },
+    after: () => { const c = curSess(); if (reload && c) loadFiles(c.curPath); },
+  });
+  return runXferTask(t, false);
+}
+
+// downloadRemotePath 下载远端单个文件/目录到本机目录（登记为一条传输任务）
+function downloadRemotePath(remotePath, localDir, overwrite, reload = true) {
+  const S = curSess();
+  if (!S) { toast('请先建立 SSH 连接', 'warn'); return Promise.resolve(null); }
+  const dir = localDir || localCur;
+  const t = newXferTask({
+    dir: 'down', name: baseName(remotePath), url: '/api/sftp/download-local',
+    body: { session: S.id, remote_path: remotePath, local_dir: dir, overwrite: !!overwrite },
+    after: () => { if (reload) loadLocal(localDir || localCur); },
+  });
+  return runXferTask(t, false);
+}
+
+// uploadLocalMany 把一组本机文件/目录上传到远端当前目录（覆盖提示只询问一次，末次才刷新列表）。
+async function uploadLocalMany(paths) {
+  const S = curSess();
+  if (!S || !paths || !paths.length) return;
+  const dir = S.curPath;
+  const overwrite = await resolveOverwrite('remote', dir, paths.map(baseName));
+  for (let i = 0; i < paths.length; i++) {
+    await uploadLocalPath(paths[i], dir, overwrite, i === paths.length - 1);
+  }
+}
+
+// 行拖拽起点（事件委托）：本地行 / 远端行
+$('localList').addEventListener('dragstart', e => {
+  const tr = e.target.closest('tr');
+  if (!tr) return;
+  const td = tr.querySelector('td[data-act]');
+  if (!td || td.dataset.act === 'lup' || !td.dataset.path) return;
+  // 多选：若已勾选若干项且当前拖拽项为其中之一，则拖拽整组勾选项；否则仅拖拽该项
+  let items;
+  const checked = [...document.querySelectorAll('.lcheck:checked')].map(c => ({ path: c.dataset.path, isDir: c.dataset.dir === 'true' }));
+  if (checked.length && checked.some(c => c.path === td.dataset.path)) {
+    items = checked;
+  } else {
+    items = [{ path: td.dataset.path, isDir: td.dataset.act === 'lenter' }];
+  }
+  const payload = { side: 'local', items };
+  e.dataTransfer.setData(DND_LOCAL, JSON.stringify(payload));
+  e.dataTransfer.setData('text/plain', td.dataset.path);
+  e.dataTransfer.effectAllowed = 'copyMove';
+});
+$('fileList').addEventListener('dragstart', e => {
+  const td = e.target.closest('td[data-act]');
+  if (!td || td.dataset.act !== 'renter' && td.dataset.act !== 'rdl') return;
+  const payload = { side: 'remote', path: td.dataset.path, isDir: td.dataset.act === 'renter' };
+  e.dataTransfer.setData(DND_REMOTE, JSON.stringify(payload));
+  e.dataTransfer.setData('text/plain', td.dataset.path);
+  e.dataTransfer.effectAllowed = 'copyMove';
+});
+
+// dropDir 若落在目录行上则返回该目录路径，并给行加高亮；否则返回 null（落到当前目录）
+function dropDirOf(e, dirAct) {
+  const td = e.target.closest('td[data-act="' + dirAct + '"]');
+  return td ? td.dataset.path : null;
+}
+// 拖到目录行时高亮该行（dragover 中无法读数据，仅按行类型提示）
+$('localList').addEventListener('dragover', e => {
+  if (!hasType(e, DND_REMOTE)) return;
+  e.preventDefault();
+  $('localList').classList.add('dropOk');
+  document.querySelectorAll('#localList td.dropDir').forEach(x => x.classList.remove('dropDir'));
+  const td = e.target.closest('td[data-act="lenter"]');
+  if (td) td.classList.add('dropDir');
+});
+$('fileList').addEventListener('dragover', e => {
+  if (!hasType(e, DND_LOCAL) && !hasType(e, 'Files')) return;
+  e.preventDefault();
+  $('fileList').classList.add('dropOk');
+  document.querySelectorAll('#fileList td.dropDir').forEach(x => x.classList.remove('dropDir'));
+  const td = e.target.closest('td[data-act="renter"]');
+  if (td) td.classList.add('dropDir');
+});
+// dragleave 清理高亮（仅在真正离开容器时）
+function dragLeaveClean(e, listId) {
+  if (e.target !== e.currentTarget) return;
+  $(listId).classList.remove('dropOk');
+  document.querySelectorAll('#' + listId + ' td.dropDir').forEach(x => x.classList.remove('dropDir'));
+}
+$('localList').addEventListener('dragleave', e => dragLeaveClean(e, 'localList'));
+$('fileList').addEventListener('dragleave', e => dragLeaveClean(e, 'fileList'));
+
+// 本地栏接收远端条目 → 下载到本机（落到目录行则下载进该目录）
+$('localList').addEventListener('drop', async e => {
+  $('localList').classList.remove('dropOk');
+  document.querySelectorAll('#localList td.dropDir').forEach(x => x.classList.remove('dropDir'));
+  if (!hasType(e, DND_REMOTE)) return;
+  e.preventDefault();
+  let payload = null;
+  try { payload = JSON.parse(e.dataTransfer.getData(DND_REMOTE)); } catch (_) {}
+  if (!payload || payload.side !== 'remote') return;
+  const dir = dropDirOf(e, 'lenter') || localCur;
+  const overwrite = await resolveOverwrite('local', dir, [baseName(payload.path)]);
+  await downloadRemotePath(payload.path, dir, overwrite);
+});
+
+// 远端栏接收本机条目 / OS 文件 → 上传到远端（落到目录行则上传进该目录）
+$('fileList').addEventListener('drop', async e => {
+  $('fileList').classList.remove('dropOk');
+  document.querySelectorAll('#fileList td.dropDir').forEach(x => x.classList.remove('dropDir'));
+  if (e.dataTransfer.files && e.dataTransfer.files.length) { e.preventDefault(); uploadFiles([...e.dataTransfer.files]); return; }
+  if (!hasType(e, DND_LOCAL)) return;
+  e.preventDefault();
+  let payload = null;
+  try { payload = JSON.parse(e.dataTransfer.getData(DND_LOCAL)); } catch (_) {}
+  if (!payload || payload.side !== 'local') return;
+  const S = curSess();
+  const dir = dropDirOf(e, 'renter') || (S ? S.curPath : '/');
+  // 支持多选拖拽：payload.items 为数组（勾选了多项），否则退回单条 payload.path
+  const paths = (payload.items && payload.items.length)
+    ? payload.items.map(i => i.path)
+    : (payload.path ? [payload.path] : []);
+  if (!paths.length) return;
+  const overwrite = await resolveOverwrite('remote', dir, paths.map(baseName));
+  for (let i = 0; i < paths.length; i++) {
+    await uploadLocalPath(paths[i], dir, overwrite, i === paths.length - 1);
+  }
+});
+
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+// ============ 远程协助会话管理 ============
+$('remoteMgrBtn').onclick = () => { loadRemoteTable(); resetRemoteForm(); $('remoteModal').classList.add('show'); };
+$('remoteMgrBtn2').onclick = () => { loadRemoteTable(); resetRemoteForm(); $('remoteModal').classList.add('show'); };
+// 独立窗口：远程协助是要长时间盯着的画面，放在主界面的 iframe 里
+// 会被其它页签盖住（画面还在解，白耗 CPU），独立窗口还能单独最大化/拖副屏。
+$('remoteWinBtn').onclick = async () => {
+  try {
+    const r = await (await fetch('/api/window/open', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ page: '/remote.html', title: '123go 远程协助' })
+    })).json();
+    if (r && r.ok) return;
+    alert('打开独立窗口失败：' + ((r && r.error) || '未知错误'));
+  } catch (e) { alert('打开独立窗口失败：' + e); }
+};
+async function loadRemoteTable() {
+  try {
+    const d = await (await fetch('/api/remotesessions')).json();
+    const tbl = $('remoteTable');
+    tbl.innerHTML = '<tr><th>名称</th><th>角色</th><th>机器码/会话ID</th><th>操作</th></tr>';
+    (d.sessions || []).forEach(s => {
+      const tr = document.createElement('tr');
+      // 机器码显示每 4 位分组便于核对；仅显示层面，连接/编辑仍用书签原始连续码。
+      const fmtC = v => String(v || '').replace(/\s+/g, '').replace(/(.{4})/g, '$1 ').trim();
+      const pair = [fmtC(s.machine_code), s.session_id].filter(Boolean).join(' / ') || '—';
+      const sidCell = esc(pair);
+      tr.innerHTML = `<td>${esc(s.name)}</td><td>${esc(s.role)}</td><td>${sidCell}</td>
+        <td><span class="op" data-rconn="${esc(s.name)}">连接</span><span class="op" data-redit="${esc(s.name)}">编辑</span><span class="op del" data-rdel="${esc(s.name)}">删除</span></td>`;
+      tbl.appendChild(tr);
+    });
+    tbl.querySelectorAll('[data-rconn]').forEach(e => e.onclick = () => connRemote(e.dataset.rconn));
+    tbl.querySelectorAll('[data-redit]').forEach(e => e.onclick = () => editRemote(e.dataset.redit));
+    tbl.querySelectorAll('[data-rdel]').forEach(e => e.onclick = () => delRemote(e.dataset.rdel));
+  } catch (_) {}
+  // 同时刷新远程标签内的书签 chips
+  try {
+    const d = await (await fetch('/api/remotesessions')).json();
+    const box = $('remoteSessionList'); box.innerHTML = '';
+    (d.sessions || []).forEach(s => { const c = document.createElement('span'); c.className = 'rsChip'; c.textContent = s.name + '（' + (s.role === 'host' ? '受助' : '控制') + '）'; c.onclick = () => openRemoteSession(s); box.appendChild(c); });
+  } catch (_) {}
+}
+function resetRemoteForm() { $('remoteFormTitle').textContent = '新建远程会话'; $('remoteSaveBtn').dataset.edit = ''; ['rName','rMachineCode','rSessionId','rNote'].forEach(i => $(i).value = ''); $('rRole').value = 'host'; $('remoteFormMsg').textContent = ''; }
+async function editRemote(name) { const d = await (await fetch('/api/remotesessions')).json(); const s = (d.sessions || []).find(x => x.name === name); if (!s) return; $('remoteFormTitle').textContent = '编辑：' + name; $('remoteSaveBtn').dataset.edit = name; $('rName').value = s.name; $('rRole').value = s.role || 'host'; $('rMachineCode').value = s.machine_code || ''; $('rSessionId').value = s.session_id || ''; $('rNote').value = s.note || ''; }
+async function delRemote(name) {
+  const ok = await confirmBox('删除远程协助书签「' + name + '」？该操作只删除本机书签。',
+    { title: '删除远程会话', okText: '删除', danger: true });
+  if (!ok) return;
+  const r = await fetch('/api/remotesessions/' + encodeURIComponent(name), { method: 'DELETE' });
+  if (r.ok) { loadRemoteTable(); toast('已删除远程会话「' + name + '」', 'ok'); }
+  else { const d = await r.json().catch(() => ({})); toast(d.error || '删除失败', 'err', { title: '删除远程会话' }); }
+}
+$('remoteResetBtn').onclick = resetRemoteForm;
+$('remoteSaveBtn').onclick = async () => { const body = { name: $('rName').value.trim(), relay_url: '', role: $('rRole').value, machine_code: $('rMachineCode').value.trim(), session_id: $('rSessionId').value.trim(), mode: 'temp', note: $('rNote').value.trim() }; if (!body.name) { $('remoteFormMsg').textContent = '名称必填'; return; } const edit = $('remoteSaveBtn').dataset.edit; const r = await fetch('/api/remotesessions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); if (r.ok) { $('remoteFormMsg').textContent = edit ? '已更新' : '已保存'; loadRemoteTable(); } else { const d = await r.json(); $('remoteFormMsg').textContent = d.error || '保存失败'; } };
+// 连接不再携带书签里的中继地址：信令/中继统一在「远程协助 → 信令设置」配置。
+function openRemoteSession(s) { let u = '/remote.html?role=' + encodeURIComponent(s.role); if (s.machine_code) u += '&machine_code=' + encodeURIComponent(s.machine_code); if (s.session_id) u += '&session_id=' + encodeURIComponent(s.session_id); $('remoteFrame').src = u; }
+// connRemote：书签一键直连——在**独立操控窗口**打开远程协助，不占主界面 iframe。
+// 每个书签一个独立窗口，互不干扰：本机作为操作员端可同时操控多台受控端，
+// 各窗口可单独最大化/拖副屏，关掉一个不影响其它会话。
+// 连接语义固定为「操作员连出去」：无论书签角色如何记录，都用 viewer 角色带着
+// 书签里的机器码/会话 ID 打开（remote.html 的 applyQuery 会在两码齐全时自动连上）。
+// 独立窗口打开失败（平台不支持/纯服务模式）时回退到主界面远程页签。
+async function connRemote(name) {
+  let s = null;
+  try {
+    const d = await (await fetch('/api/remotesessions')).json();
+    s = (d.sessions || []).find(x => x.name === name);
+  } catch (_) {}
+  if (!s) { toast('书签「' + name + '」不存在或读取失败', 'err'); return; }
+  let u = '/remote.html?role=viewer';
+  if (s.machine_code) u += '&machine_code=' + encodeURIComponent(s.machine_code);
+  if (s.session_id) u += '&session_id=' + encodeURIComponent(s.session_id);
+  try {
+    const r = await (await fetch('/api/window/open', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ page: u, title: '远程协助 · ' + s.name })
+    })).json();
+    if (r && r.ok) {
+      // 独立操控窗口已成功拉起（窗口内 applyQuery 会带着机器码/会话ID 自动连上），
+      // 此管理弹窗已完成使命，自动收起，避免遮挡新窗口与后续操作。
+      $('remoteModal').classList.remove('show');
+      toast('已在独立窗口打开「' + s.name + '」', 'ok');
+      return;
+    }
+    toast('打开独立窗口失败：' + ((r && r.error) || '未知错误') + '，已回退主界面', 'warn');
+  } catch (e) { toast('打开独立窗口失败：' + e + '，已回退主界面', 'warn'); }
+  openRemoteSession(s);
+  // 回退到主界面远程页签：同样收起管理弹窗，让出画面给 iframe 中的远程协助。
+  $('remoteModal').classList.remove('show');
+}
+
+// ============ 审计日志 ============
+$('auditBtn').onclick = () => { loadAudit(); $('auditModal').classList.add('show'); };
+$('auditRefresh').onclick = loadAudit;
+$('auditType').onchange = loadAudit;
+$('auditClear').onclick = async () => {
+  const ok = await confirmBox('清空本地审计日志？清空后无法恢复。', { title: '清空审计日志', okText: '清空', danger: true });
+  if (!ok) return;
+  await fetch('/api/audit?clear=1', { method: 'DELETE' });
+  loadAudit();
+  toast('本地审计日志已清空', 'ok');
+};
+async function loadAudit() {
+  const t = $('auditType').value;
+  try {
+    const d = await (await fetch('/api/audit?limit=500' + (t ? '&type=' + t : ''))).json();
+    const list = d.entries || [];
+    $('auditCount').textContent = '共 ' + list.length + ' 条';
+    $('auditList').innerHTML = list.map(e => `<div class="auditRow"><span class="t">${esc(e.type)}</span><span class="ts">${new Date(e.ts).toLocaleString()}</span><span class="r ${e.result}">${e.result}</span><span>${esc(e.target)}${e.detail ? ' · ' + esc(e.detail) : ''}${e.session ? ' · [' + esc(e.session) + ']' : ''}</span></div>`).join('');
+  } catch (_) { $('auditList').innerHTML = '<div class="hint">加载失败</div>'; }
+}
+
+// ============ 初始化 ============
+// ---- 刷新无损恢复（fix37）：右键菜单「刷新」会重载整个 index.html，若不处理，
+// 所有主页签回到默认、远程 iframe 回到初始页——表现为
+// 「刷新影响了其它页面」。此处把「当前主签 + 两个 iframe 的当前地址」持久化，
+// 启动时恢复，使刷新只回到刷新前的位置，不再破坏其它页面状态。 ----
+const FRAME_PATH_RE = /^\/remote\.html$/; // iframe 允许恢复的内部页面白名单
+function restoreFrame(id, key, def) {
+  const f = $(id);
+  if (!f) return;
+  let saved = null;
+  try { saved = localStorage.getItem(key); } catch (_) {}
+  f.src = (saved && saved.charAt(0) === '/' && FRAME_PATH_RE.test(saved.split('?')[0])) ? saved : def;
+  // 每次iframe内导航都记录最新地址，供下次刷新恢复
+  f.addEventListener('load', () => {
+    try {
+      const u = f.contentWindow.location;
+      if (u && FRAME_PATH_RE.test(u.pathname)) localStorage.setItem(key, u.pathname + u.search);
+    } catch (_) {}
+  });
+}
+restoreFrame('remoteFrame', '123go.frame.remote', '/remote.html');
+try { const mt = localStorage.getItem('123go.mainTab'); if (mt && $(mt + 'Panel')) switchMainTab(mt); } catch (_) {}
+
+// 先用上次选择的风格渲染（head 内联脚本已设 data-theme，这里同步 JS 侧状态），再向服务端对齐
+try { const t = localStorage.getItem(THEME_KEY); if (t) applyTheme(t); } catch (_) {}
+loadSettings();
+renderSessTabs();
+loadConnTable();
+refreshClip();
+initLocalPanel(); // 本机栏独立于远程会话：打开即定位到上次使用的目录（首次运行才用主目录）
+// 启动 SSH/SFTP 连接状态轮询：远端服务器掉线 / 重连时实时提示，避免「没反应」。
+setInterval(pollSessionStates, 3000);
+
+// ---- 构建版本角标（右下角小字）：肉眼分辨当前运行的客户端是新构建还是旧构建 ----
+try {
+  fetch('/api/version', { headers: { 'Accept': 'application/json' } })
+    .then(r => r.json())
+    .then(d => {
+      const v = (d && d.version) || 'dev';
+      const el = document.createElement('div');
+      el.textContent = 'v' + v;
+      el.title = '客户端构建版本（build_all.sh 注入 git 短哈希）';
+      el.style.cssText = 'position:fixed;right:10px;bottom:8px;font-size:11px;line-height:1;opacity:.55;z-index:5;pointer-events:none;font-family:Consolas,monospace;color:#8fa3bf;';
+      document.body.appendChild(el);
+    })
+    .catch(e => console.warn('[index] 版本获取失败:', e));
+} catch (e) { console.warn('[index] 版本角标异常:', e); }
+</script>
+</body>
+</html>

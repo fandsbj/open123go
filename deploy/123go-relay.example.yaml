@@ -1,0 +1,49 @@
+# 123go-relay 配置示例（开源版 / 免账户模式）
+#
+# 使用方法：复制为 123go-relay.yaml 后按需修改；所有字段亦可用命令行参数覆盖（见 --help）。
+#
+# 拓扑（推荐，TLS 由 nginx 终止）：
+#   客户端 ──HTTPS 443──> nginx(持 relay.example.com 证书) ──HTTP──> 127.0.0.1:18080 (hbbs 信令)
+#   客户端 ──TCP 18443──> 0.0.0.0:18443 (hbbr 中继，裸 TCP，不过 nginx)
+#
+# 开源版没有账户服务端：鉴权用「共享口令」或「一次性注册码」两种方式，
+# 不要开启 require_account（那需要 123go-server 签发的 JWT，开源版未包含）。
+
+# 中继监听（裸 TCP，公网直连，不过 nginx）。
+listen:
+  - "tcp://0.0.0.0:18443"
+  # - "quic://0.0.0.0:18444"   # 全链路 TLS 时启用（需证书 + 安全组放 UDP 18444）
+
+# hbbs 信令（HTTP）。前面有 nginx 反代并终止 TLS，所以绑回环即可；
+# 若不用 nginx 直接裸端口对公网，改成 0.0.0.0:18080 并放行 18080/TCP
+# （那样口令会明文过网，公网部署不推荐）。
+signal_addr: "127.0.0.1:18080"
+
+# ---- 鉴权（开源版二选一或都开）----
+# both（默认）：设备凭据或共享口令都收。
+auth_mode: "both"
+
+# 方式一：共享口令。客户端在「连接设置」填同一串口令即可自助激活（推荐，免找管理员要码）。
+# 生成：openssl rand -hex 24。留空则只认注册码/设备凭据。
+# auth: "REPLACE_ME_WITH_openssl_rand_hex_24"
+
+# 方式二：一次性注册码。留空＝首次启动自动生成并打印在日志（24h 未用作废）；
+# 用 POST /api/enroll/issue 可重签。客户端在「连接设置 → 用注册码激活」填入。
+# enroll_code: "ABCD-EFGH-IJKL-MNPQ"
+
+# 凭据状态文件（一次性注册码 + 已激活设备；只存 secret 的 sha256）。
+state_file: "/var/lib/open123go/state.json"
+
+# ⚠ 开源版保持 false：true 需要账户服务端（123go-server）签发的 JWT，开源版未包含。
+require_account: false
+
+# 账户令牌签名密钥：开源版无账户服务端，留空即可。
+jwt_secret: ""
+
+# 下发给客户端的对外中继地址（host:port，不带 scheme/路径）。
+# 必须是客户端可达的公网域名；写 127.0.0.1 会让操作员连自己回环（一连接就超时）。
+relay_url: "relay.example.com:18443"
+
+# STUN（P2P 打洞用）。服务器填了就会下发并覆盖客户端本机配置。
+# 留空则客户端用内置公共 STUN。自建示例：
+#   - "stun:relay.example.com:3478"

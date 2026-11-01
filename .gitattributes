@@ -1,0 +1,21 @@
+# 强制源码以 LF 换行，避免跨平台（Windows/Linux/macOS）CRLF 差异导致 Go 编译/审查问题
+* text=auto eol=lf
+
+*.go      text eol=lf
+*.js      text eol=lf
+*.ts      text eol=lf
+*.html    text eol=lf
+*.css     text eol=lf
+*.json    text eol=lf
+*.md      text eol=lf
+*.py      text eol=lf
+*.sh      text eol=lf
+go.mod    text eol=lf
+go.sum    text eol=lf
+
+# 二进制资源
+*.png     binary
+*.ico     binary
+*.syso    binary
+*.jpg     binary
+*.jpeg    binary

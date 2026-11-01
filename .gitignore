@@ -1,0 +1,28 @@
+bin/
+build_x/
+*.exe
+*.exe~
+
+# 项目内 Agent 工作目录：memory/ 与 artifacts/ 是项目资产（跟踪），仅忽略临时产物
+.workbuddy/tmp/
+
+# 交叉编译产物（二进制，不入库）
+dist/
+
+# Windows 资源：构建期由 windres 生成并链接进 exe，非源码（assets/icon.ico 为源，保留）
+*.syso
+winres/winres.gen.rc
+winres/windres.err
+
+# 调试 / 临时产物（运行期生成的日志与临时文件，不入库）
+*.log
+*.tmp
+k.txt
+t.txt
+
+# 临时调试转储（_tmp_ 前缀），不入库
+web/_tmp_*.js
+
+# Python 缓存（脚本工具运行时生成）
+__pycache__/
+*.pyc

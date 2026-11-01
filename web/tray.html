@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>123go 托盘</title>
+<style>
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; padding: 16px;
+  font-family: -apple-system, "Microsoft YaHei", "PingFang SC", sans-serif;
+  background: #1e1e24; color: #e8e8ea;
+  display: flex; flex-direction: column; gap: 12px;
+  user-select: none;
+}
+.header { display: flex; align-items: center; gap: 10px; padding-bottom: 8px; border-bottom: 1px solid #33333b; }
+.header img { width: 28px; height: 28px; border-radius: 6px; }
+.header .title { font-size: 15px; font-weight: 600; line-height: 1.2; }
+.header .sub { font-size: 11px; color: #9a9aa2; }
+.spacer { flex: 1; }
+.btn {
+  display: block; width: 100%; padding: 11px 14px; margin: 0;
+  background: #2a2a32; color: #e8e8ea; border: 1px solid #3a3a44;
+  border-radius: 8px; font-size: 14px; cursor: pointer; text-align: left;
+  transition: background .15s;
+}
+.btn:hover { background: #34343e; }
+.btn:active { transform: translateY(1px); }
+.btn.primary { background: #2d6cdf; border-color: #2d6cdf; }
+.btn.primary:hover { background: #3b78e8; }
+.btn.danger { background: #3a2a2a; border-color: #5a2a2a; color: #f0b0b0; }
+.btn.danger:hover { background: #4a3030; }
+.hint { font-size: 11px; color: #7a7a82; text-align: center; margin-top: 2px; }
+</style>
+</head>
+<body>
+  <div class="header">
+    <img src="/icon.png" alt="">
+    <div>
+      <div class="title">open123go 运维助手</div>
+      <div class="sub">系统托盘不可用 · 浮窗入口</div>
+    </div>
+  </div>
+  <button class="btn primary" id="btnShow">显示主界面</button>
+  <button class="btn" id="btnRemote">远程协助</button>
+  <button class="btn" id="btnUpdate">检查更新</button>
+  <div class="spacer"></div>
+  <button class="btn danger" id="btnQuit">退出</button>
+  <div class="hint">关闭本窗口不会退出程序</div>
+<script>
+function post(path, body) {
+  var opts = { method: 'POST', headers: { 'Content-Type': 'application/json' } };
+  if (body) opts.body = JSON.stringify(body);
+  return fetch(path, opts).then(function (r) {
+    if (!r.ok && r.status !== 204) throw new Error('HTTP ' + r.status);
+  }).catch(function (e) {
+    console.warn('[tray]', path, '失败:', e);
+  });
+}
+document.getElementById('btnShow').onclick = function () { post('/api/tray/show'); };
+document.getElementById('btnRemote').onclick = function () {
+  post('/api/window/open', { page: '/remote.html', title: '123go 远程协助' });
+};
+document.getElementById('btnQuit').onclick = function () { post('/api/tray/quit'); };
+document.getElementById('btnUpdate').onclick = checkUpdate;
+async function checkUpdate() {
+  var btn = document.getElementById('btnUpdate');
+  if (btn.dataset.busy === '1') return;
+  btn.dataset.busy = '1'; btn.disabled = true;
+  try {
+    btn.textContent = '检查中…';
+    var r = await fetch('/api/update/check');
+    var j = await r.json();
+    if (!j.has_update) { btn.textContent = '已是最新 v' + (j.current || ''); return; }
+    btn.textContent = '下载 v' + j.latest + '…';
+    await fetch('/api/update/apply', { method: 'POST' });
+    btn.textContent = '正在安装…';
+  } catch (e) {
+    console.warn('[tray] 检查更新失败:', e);
+    btn.textContent = '检查更新失败';
+  } finally {
+    btn.disabled = false; btn.dataset.busy = '0';
+  }
+}
+</script>
+</body>
+</html>
