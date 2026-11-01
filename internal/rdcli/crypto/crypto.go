@@ -1,3 +1,8 @@
+// open123go 社区版 —— 纯 Go 跨平台运维助手
+// Copyright (c) 2026 一二三生活科技(北京)有限公司. All rights reserved.
+// Author: fanmateds@163.com
+// SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+
 // Package crypto 实现 RustDesk 线风格的端到端加密通道：基于 NaCl crypto_box
 // （Curve25519 密钥交换 + XSalsa20 流密码 + Poly1305 MAC），纯 Go 零 CGO
 // （依赖 golang.org/x/crypto/nacl/box）。

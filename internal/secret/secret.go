@@ -1,3 +1,8 @@
+// open123go 社区版 —— 纯 Go 跨平台运维助手
+// Copyright (c) 2026 一二三生活科技(北京)有限公司. All rights reserved.
+// Author: fanmateds@163.com
+// SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+
 // Package secret 提供 123go 本地敏感信息（连接密码、私钥、代理密码、
 // AI 令牌、计费 API Key 等）的落盘加密与读取时自动解密。
 //

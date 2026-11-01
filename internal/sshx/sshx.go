@@ -1,3 +1,8 @@
+// open123go 社区版 —— 纯 Go 跨平台运维助手
+// Copyright (c) 2026 一二三生活科技(北京)有限公司. All rights reserved.
+// Author: fanmateds@163.com
+// SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+
 // Package sshx 封装 SSH / SFTP 会话管理。
 // 支持密码与私钥认证、SOCKS5/HTTP/HTTPS 代理拨号（见 internal/proxy），
 // 供桌面 UI（WebSocket 终端、SFTP 面板）与 AI 安全接口共用。

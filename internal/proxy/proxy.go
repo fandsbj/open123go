@@ -1,3 +1,8 @@
+// open123go 社区版 —— 纯 Go 跨平台运维助手
+// Copyright (c) 2026 一二三生活科技(北京)有限公司. All rights reserved.
+// Author: fanmateds@163.com
+// SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+
 // Package proxy 提供 SSH/SFTP 连接的代理拨号能力。
 // 支持 SOCKS5（RFC 1928，含用户名/密码认证）与 HTTP/HTTPS CONNECT 代理，
 // 全部基于标准库与 golang.org/x/net 实现，纯 Go、零 CGO。

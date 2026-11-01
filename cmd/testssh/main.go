@@ -1,3 +1,8 @@
+// open123go 社区版 —— 纯 Go 跨平台运维助手
+// Copyright (c) 2026 一二三生活科技(北京)有限公司. All rights reserved.
+// Author: fanmateds@163.com
+// SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+
 // Command testssh 启动一个真实可用的 SSH+SFTP 测试服务器，
 // 用于 123go 图形界面的“真机联调”：
 //   - 在 123go 中新建连接，主机填下方地址、账号密码见下方输出

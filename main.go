@@ -1,6 +1,12 @@
-// 123go —— 纯 Go 跨平台运维助手。
+// open123go 社区版 —— 纯 Go 跨平台运维助手
+// Copyright (c) 2026 一二三生活科技(北京)有限公司. All rights reserved.
+// Author: fanmateds@163.com
+// SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+
+// open123go（社区版）—— 纯 Go 跨平台运维助手。
 // 托盘（gogpu/systray，零 CGO）+ WebView UI（crgimenes/glaze，零 CGO）。
-// 功能：SSH/SFTP 终端（多会话 Tab）、远程协助（VNC/RDP）、AI 安全接口。
+// 功能：SSH/SFTP 终端（多会话 Tab）、远程协助（临时会话：P2P 打洞优先 + 中继兜底）。
+// 免注册：无账户体系、无计费；远程协助经共享口令或一次性注册码配对。
 //
 // 崩溃排查结论（2026-09-29，多轮定位）：arm64 Linux 上 glaze(purego) 嵌入 WebKitGTK
 // 的 GC 解栈崩溃（runtime.(*unwinder).next 解引用 nil gp.m，addr=0x118）真实根因是

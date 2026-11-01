@@ -1,3 +1,8 @@
+// open123go 社区版 —— 纯 Go 跨平台运维助手
+// Copyright (c) 2026 一二三生活科技(北京)有限公司. All rights reserved.
+// Author: fanmateds@163.com
+// SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+
 // Package inject 把操作员的键鼠事件注入本机操作系统。
 //
 // 为什么需要自建：移除 VNC/RDP 隧道后，rdcli 必须自己把“操作员 → 受助机”的输入落到

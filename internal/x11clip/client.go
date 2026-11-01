@@ -1,3 +1,8 @@
+// open123go 社区版 —— 纯 Go 跨平台运维助手
+// Copyright (c) 2026 一二三生活科技(北京)有限公司. All rights reserved.
+// Author: fanmateds@163.com
+// SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+
 // Package x11clip 用纯 Go（零 CGO）直接实现 X11 剪贴板的文本读写。
 //
 // 为什么需要它：Linux 没有统一的内核剪贴板 API，剪贴板由 X11 的「选区所有权」模型

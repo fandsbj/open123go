@@ -1,3 +1,8 @@
+// open123go 社区版 —— 纯 Go 跨平台运维助手
+// Copyright (c) 2026 一二三生活科技(北京)有限公司. All rights reserved.
+// Author: fanmateds@163.com
+// SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+
 // Package sshtest 提供用于“真机联调”的内置 SSH+SFTP 测试服务器。
 //
 // 它用 golang.org/x/crypto/ssh 实现真实的 SSH 服务端（密码认证），

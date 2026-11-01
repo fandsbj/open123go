@@ -1,3 +1,8 @@
+// open123go 社区版 —— 纯 Go 跨平台运维助手
+// Copyright (c) 2026 一二三生活科技(北京)有限公司. All rights reserved.
+// Author: fanmateds@163.com
+// SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+
 // Package p2p 实现 RustDesk 线风格的 P2P 直连：STUN 反射地址发现 + UDP 打洞。
 //
 // 设计：受助机/操作员各自经 STUN 拿到“反射地址”（NAT 公网映射），再经信令(hbbs)

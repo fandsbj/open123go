@@ -268,4 +268,6 @@ WantedBy=multi-user.target
 - 无法满足 GPLv3 开源义务又希望商用的，请先联系获取商业许可：**fanmateds@163.com**。
 - 向本项目贡献代码前请阅读并同意 [CLA.md](CLA.md)（贡献者许可协议）——双许可模式要求
   贡献授予再许可权，否则贡献无法纳入商业许可版本。
+- 随源码分发的第三方组件（终端库 xterm.js 等）保留各自原始许可，
+  见 [THIRD_PARTY.md](THIRD_PARTY.md)。
 - "123go" / "open123go" 名称、Logo 及商标不属于本许可授予范围。

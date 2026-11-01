@@ -1,3 +1,8 @@
+// open123go 社区版 —— 纯 Go 跨平台运维助手
+// Copyright (c) 2026 一二三生活科技(北京)有限公司. All rights reserved.
+// Author: fanmateds@163.com
+// SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+
 // Package signal 实现 RustDesk hbbs 风格的信令服务器（ rendezvous ）。
 //
 // 职责：受助机建立「会话」、viewer 凭「机器码 + 会话 ID」配对、双方交换 NaCl 公钥

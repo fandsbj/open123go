@@ -1,3 +1,8 @@
+// open123go 社区版 —— 纯 Go 跨平台运维助手
+// Copyright (c) 2026 一二三生活科技(北京)有限公司. All rights reserved.
+// Author: fanmateds@163.com
+// SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+
 // Package authtoken 提供 123go 账户令牌的签发与校验，作为「账户服务端（123go-server）」
 // 与「远程协助中继（123go-relay）」之间唯一的令牌算法来源，避免两份实现漂移导致
 // "账户登录了却连不上中继" 这类打通失败。

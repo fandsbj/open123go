@@ -1,3 +1,8 @@
+// open123go 社区版 —— 纯 Go 跨平台运维助手
+// Copyright (c) 2026 一二三生活科技(北京)有限公司. All rights reserved.
+// Author: fanmateds@163.com
+// SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+
 // 配对频控：按「来源 IP」与「机器码」双层限流，防信令端点被海量配对请求打爆
 // （猜解会话码 / 暴力枚举机器码 / 单纯 DoS）。
 //

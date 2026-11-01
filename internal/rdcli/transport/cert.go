@@ -1,3 +1,8 @@
+// open123go 社区版 —— 纯 Go 跨平台运维助手
+// Copyright (c) 2026 一二三生活科技(北京)有限公司. All rights reserved.
+// Author: fanmateds@163.com
+// SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+
 // Package transport 传输层抽象（RustDesk 协议栈的“网络”层）。
 //
 // Link 是到对端（经 hbbr 中继或直接 P2P）的字节管道。本文件提供：

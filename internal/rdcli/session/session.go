@@ -1,3 +1,8 @@
+// open123go 社区版 —— 纯 Go 跨平台运维助手
+// Copyright (c) 2026 一二三生活科技(北京)有限公司. All rights reserved.
+// Author: fanmateds@163.com
+// SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial
+
 // Package session 把 rdcli 各子层（采集 / 加密 / 中继 / 信令 / 传输）编排成可端到端联调的
 // 受助机(host)与操作员(viewer)会话。host 采集本机屏幕并经中继加密发往 viewer；viewer 解密
 // 后把帧交给上层（如浏览器 canvas）并回传键鼠输入。
