@@ -1,138 +1,143 @@
-# open123go —— 纯 Go 跨平台运维助手（社区版）
+# open123go
 
-> **版本定位**：本仓库是 123go 的**社区版（Community Edition）**——免费、无注册、无任何收费功能，
-> 面向个人开发者与小型团队自托管使用。需要账户体系、计费运营、长期会话、AI 诊断等完整能力的，
-> 请使用**商业版**（见文末「商业版与社区版对比」）。
+**A pure-Go, zero-CGO, single-binary cross-platform ops assistant — Community Edition.**
 
-> **商业版**：带账户体系、计费运营、远程协助长期密码（固定会话）、AI 运维诊断的完整商业版，
-> 提供开箱即用的 Windows 安装包与官方托管服务，下载地址：
-> **https://www.123life.com.cn/123go/index.html**
+[简体中文文档](README.zh-CN.md) · [Commercial edition](https://www.123life.com.cn/123go/index.html) · [License](#license-and-contributing)
 
-open123go 是 123go 运维助手的**社区版**：**纯 Go、零 CGO、单二进制**的跨平台远程运维工具，
-带托盘常驻与内嵌 WebView 界面。部署形态极简：
+> **What this edition is:** the free, self-hosted, no-signup community build of 123go for individual
+> developers and small teams. There are no accounts, no billing, and no paywalled features.
+> If you need accounts, billing operations, persistent remote sessions, or AI ops diagnostics,
+> see the [commercial edition](#community-vs-commercial).
+
+open123go combines an SSH terminal, SFTP file manager, and remote assistance in one tray-resident
+desktop app with an embedded web UI. It is written entirely in Go (no CGO), so every platform binary
+can be cross-compiled from a single machine. Deployment is deliberately small: two peers each run
+`open123go`, and one public server runs `123go-relay` (signaling + relay in a single process).
 
 ```
-┌─────────────┐         ┌──────────────────┐
-│  123go 客户端 │──信令──▶│   123go-relay     │
-│ （SSH/SFTP/  │──中继──▶│ hbbs 信令 + hbbr  │
-│  远程协助 UI）│  P2P直连 │   （一台公网机）    │
-└─────────────┘         └──────────────────┘
-      两台各装一个 123go，中间只需一台公网机跑 123go-relay
+  +---------------+        signaling       +---------------------+
+  |  open123go    | ---------------------> |     123go-relay     |
+  |  (SSH / SFTP /| ---------------------> |  hbbs + hbbr in one  |
+  |  remote UI)   |   relayed traffic     |  process (1 host)    |
+  +---------------+ <----- P2P direct ---> +---------------------+
+       peer A                  peer B
 ```
 
-- **不需要用户注册**：没有账户体系、没有计费、没有后台——远程协助用共享口令或一次性注册码配对即可。
-- 服务端**只要 123go-relay** 一个进程（信令 + 中继），客户端 123go 自带全部前端界面。
+No account server is required: peers pair with a **shared secret** or a **one-time enrollment code**,
+then receive an encrypted per-device credential.
 
-## 功能总览
+## Features
 
-| 模块 | 能力 |
-|------|------|
-| 📡 SSH 终端 | 多会话标签、断线自愈（5s 保活 + 自动重连）、known_hosts 指纹校验、SOCKS5/HTTP 代理、书签凭据本地加密 |
-| 📂 SFTP 文件传输 | 双栏浏览、拖拽互传、断点续传、批量删除/重命名/改权限、程序内剪贴板（跨会话复制/剪切）、右键「**文本打开**」（不落盘快速查看远端文本，最多前 2 MiB，二进制自动拒绝） |
-| 🖥️ 远程协助 | 屏幕共享 + 键鼠注入 + 双向文件传输 + 对话；帧差分 + 自适应码率；**P2P 打洞优先**（超时 10s 自动回落中继）；端到端加密；仅临时会话（会话 ID 每次随机生成、用后作废） |
-| 🔐 安全 | 凭据 AES-256-GCM 加密落盘（Windows DPAPI / 0600 密钥文件 / 口令派生）、运维审计日志、中继接口限流 |
+| Area | What you get |
+|------|--------------|
+| SSH terminal | Multi-tab sessions, broken-link self-healing (5 s keepalive + auto-reconnect), `known_hosts` fingerprint checks, SOCKS5/HTTP proxies, locally encrypted bookmark credentials |
+| SFTP transfer | Dual-pane browsing, drag-and-drop both ways, resumable transfers, batch delete/rename/chmod, in-app clipboard across sessions, right-click **Open as Text** (read-only, first 2 MiB, rejects binaries) |
+| Remote assistance | Screen sharing + keyboard/mouse injection + bidirectional file transfer + chat; frame differencing and adaptive bitrate; **P2P first** (10 s timeout, then automatic relay fallback); end-to-end encryption; temporary sessions only (fresh random session ID, invalidated when sharing stops) |
+| Security | AES-256-GCM credential encryption at rest (Windows DPAPI / 0600 key file / passphrase-derived key), ops audit log, relay endpoint rate limiting |
+| Network compatibility | Multi-source DNS fallback (system → Go resolver → public DNS over TCP) for environments where UDP DNS is blocked; browser UI fallback on Linux/arm64 |
 
-### 与商业版（123go）的差异
+### Community vs commercial
 
-| 能力 | 商业版 | 社区版（本仓库） |
-|------|--------|------------------|
-| SSH 终端 / SFTP 文件传输 | ✅ | ✅ 完整保留 |
-| 远程协助（临时会话，P2P + 中继） | ✅ | ✅ 完整保留 |
-| SSH 性能监测（付费产品 ssh_monitor） | ✅ | ❌ 商业版专属 |
-| 账户注册登录 / 计费 / 微信支付 / 管理后台 | ✅ | ❌ 整体移除 |
-| 远程协助长期密码（固定会话，付费） | ✅ | ❌ 不提供，仅临时会话 |
-| AI 运维诊断 | ✅ | ❌ 整体移除 |
-| 部署形态 | relay + 账户服务端 | **仅 relay** |
+| Capability | Commercial 123go | open123go (this repo) |
+|------------|------------------|------------------------|
+| SSH terminal / SFTP | Yes | Yes, fully retained |
+| Remote assistance (temporary sessions, P2P + relay) | Yes | Yes, fully retained |
+| SSH performance monitoring (paid `ssh_monitor` product) | Yes | No |
+| Accounts / billing / WeChat Pay / admin console | Yes | No, removed entirely |
+| Persistent remote password (fixed session, paid) | Yes | No — temporary sessions only |
+| AI ops diagnostics | Yes | No, removed entirely |
+| Server components | relay + account server | **relay only** |
 
-## 目录结构
+## Repository layout
 
 ```
 open123go/
-├── main.go / *.go          # 客户端主程序（托盘 + WebView + 本地 HTTP 服务）
-├── cmd/123go-relay/        # 远程协助服务端（hbbs 信令 + hbbr 中继，单进程双角色）
+├── main.go, *.go          # client: tray, WebView, local HTTP API
+├── cmd/123go-relay/       # relay server (hbbs signaling + hbbr relay, one binary)
 ├── internal/
-│   ├── app/                # 客户端本地 HTTP API（终端/SFTP/远程协助/审计）
-│   ├── sshx/               # SSH/SFTP 会话管理（断线自愈）
-│   ├── rdcli/              # 远程协助协议栈（capture/codec/crypto/p2p/relay/session/inject）
-│   ├── config/ secret/     # 配置持久化与凭据加密封套
-│   ├── netx/               # 多源 DNS 解析兜底（国产 OS UDP DNS 被拦场景）
+│   ├── app/               # local HTTP API (terminal, SFTP, remote assist, audit)
+│   ├── sshx/              # SSH/SFTP sessions with auto-reconnect
+│   ├── rdcli/             # remote assistance stack (capture/codec/crypto/p2p/relay/session/inject)
+│   ├── config/, secret/   # config persistence and credential encryption
+│   ├── netx/              # DNS fallback for restricted OS networks
 │   └── ...
-├── web/                    # 前端（单页内嵌：index/remote/tray）
-├── assets/ winres/         # 图标与 Windows 版本资源
-├── deploy/                 # relay 脱敏示例配置
-└── docs/                   # 架构与使用文档
+├── web/                   # embedded UI (index / remote / tray)
+├── assets/, winres/       # icons and Windows version resource
+├── deploy/                # sanitized relay config example
+├── docs/                  # architecture and usage docs (Chinese)
+└── tools/build_release.sh # one-shot cross-platform release build
 ```
 
-## 一、构建
+## Build from source
 
-依赖：Go ≥ 1.26（零 CGO，无需 C 工具链，可任意交叉编译）。
+Requires **Go 1.26+** (`go.mod` declares 1.26.3 / toolchain 1.26.8). Zero CGO — no C toolchain
+and no target-platform SDK needed for cross-compilation.
 
-**一键构建全平台产物**（推荐，输出到 `dist/`）：
+One-shot release build into `dist/`:
 
 ```bash
-./tools/build_release.sh                  # 全部平台（windows/linux/darwin 客户端 + relay）
-VERSION=v1.0.0 ./tools/build_release.sh   # 指定版本号
-./tools/build_release.sh windows          # 仅 Windows
+./tools/build_release.sh                  # all platforms (clients + relay)
+VERSION=v1.0.0 ./tools/build_release.sh   # set a version string
+./tools/build_release.sh windows          # Windows client only (also: linux)
 ```
 
-**手动构建**：
+Manual builds:
 
 ```bash
-# 客户端
+# clients
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags "-s -w -H windowsgui" -o open123go.exe .
 CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build -o open123go-linux .
 CGO_ENABLED=0 GOOS=linux   GOARCH=arm64 go build -o open123go-arm64 .
-CGO_ENABLED=0 GOOS=darwin  GOARCH=arm64 go build -o open123go .
 CGO_ENABLED=0 GOOS=linux   GOARCH=loong64 go build -o open123go-loong64 .
+CGO_ENABLED=0 GOOS=darwin  GOARCH=amd64 go build -tags nofakecgo -o open123go-darwin-amd64 .
+CGO_ENABLED=0 GOOS=darwin  GOARCH=arm64 go build -tags nofakecgo -o open123go-darwin-arm64 .
 
-# 服务端（在公网服务器上构建或交叉编译）
+# relay (build on the server or cross-compile)
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o 123go-relay ./cmd/123go-relay
 
-# 测试（integration 套件内置真实 SSH 服务器，全流程验证 SSH/SFTP）
+# tests (the integration suite starts a real SSH server)
 go test ./...
 go test -tags integration ./internal/app/
 ```
 
-说明：
+Notes:
 
-- `-tags nofakecgo` 对 darwin 交叉编译是必须的；发布脚本已统一带上。
-- Windows 发布版用 `-H windowsgui` 隐藏控制台黑窗；**开发者直接 `go build` 的版本也无需
-  担心**——程序启动时会自动把控制台输出切到 UTF-8（`SetConsoleOutputCP(65001)`），
-  中文日志不会乱码。
-- Windows 桌面用系统自带 WebView2；Linux 桌面依赖 GTK3/WebKitGTK（缺失时自动回退系统浏览器
-  UI，arm64 Linux 默认走浏览器兜底以保证稳定）。
+- `-tags nofakecgo` is required for macOS cross-compilation; the release script adds it everywhere.
+- `-H windowsgui` hides the console window on Windows. Plain `go build` binaries are fine too:
+  the app switches console output to UTF-8 at startup, so Chinese logs are not garbled.
+- On Windows the app uses the built-in WebView2; on Linux it uses GTK3/WebKitGTK and falls back to
+  the system browser when those libraries are missing (Linux/arm64 uses the browser fallback by
+  default for stability). Use `123GO_UI=embedded` to force the embedded view for debugging.
 
-## 二、部署 123go-relay（唯一的服务端）
+## Deploy the relay
 
-准备一台有公网 IP 的 Linux 服务器，放行防火墙/安全组：**443/TCP**（nginx 反代信令）、**18443/TCP**（中继直连）。
+`123go-relay` is the only server component. Open **443/TCP** (nginx-terminated signaling) and
+**18443/TCP** (direct relay) on your public host.
 
-### 1. 最简部署（不用 nginx，先跑通）
+### Quick start (no nginx)
 
 ```bash
 scp 123go-relay relay.example.com:/opt/open123go/
 ssh relay.example.com
 cd /opt/open123go
-# 直接用命令行参数启动（配置文件可省略）：
 ./123go-relay \
   -listen tcp://0.0.0.0:18443 \
   -signal-addr :18080 \
   -auth "$(openssl rand -hex 24)" \
-  -relay-url "relay.example.com:18080"
+  -relay-url "relay.example.com:18443"
 ```
 
-- `-auth`：**共享口令**（方式一）。启动后记下它，客户端要用。
-- 不传 `-auth` 时为注册码模式（方式二）：首次启动会在日志打印一次性注册码
-  （形如 `ABCD-EFGH-IJKL-MNPQ`，24 小时内有效）。
+- `-auth` sets the **shared secret** (mode 1 below). Save it — clients need it.
+- With no `-auth`, the server switches to enrollment-code mode (mode 2) and prints a one-time code
+  in the log at first start, valid for 24 hours.
 
-### 2. 生产部署（nginx 终止 TLS，推荐）
+### Production (nginx terminates TLS)
 
 ```bash
 cp deploy/123go-relay.example.yaml 123go-relay.yaml
-vi 123go-relay.yaml   # 改 relay_url / auth / state_file
+vi 123go-relay.yaml       # set relay_url, auth, state_file
 ./123go-relay -config 123go-relay.yaml
 ```
-
-nginx 参考配置（信令走 HTTPS 443，中继 18443 直连不过 nginx）：
 
 ```nginx
 server {
@@ -142,15 +147,13 @@ server {
     ssl_certificate_key /etc/letsencrypt/live/relay.example.com/privkey.pem;
 
     location / {
-        proxy_pass http://127.0.0.1:18080;   # hbbs 信令
+        proxy_pass http://127.0.0.1:18080;   # hbbs signaling
         proxy_http_version 1.1;
         proxy_set_header Host $host;
-        proxy_read_timeout 300s;             # 信令长轮询，别设太短
+        proxy_read_timeout 300s;             # long-lived signaling: keep this high
     }
 }
 ```
-
-systemd 常驻示例：
 
 ```ini
 # /etc/systemd/system/open123go-relay.service
@@ -169,105 +172,101 @@ StateDirectory=open123go
 WantedBy=multi-user.target
 ```
 
-### 3. 鉴权方式说明（免注册，两种任选）
+Keep `require_account: false` in the community edition — `true` requires JWTs from the commercial
+account server, which is not included here.
 
-| 方式 | 服务端 | 客户端 | 适用 |
-|------|--------|--------|------|
-| **共享口令**（推荐） | `-auth <口令>` 或 yaml `auth:` | 「连接设置」填同一串口令 → 保存 → 点「用共享口令激活本机」 | 团队/个人长期使用，客户端自助换发专属设备凭据，可单独吊销 |
-| **一次性注册码** | 不配 auth；启动日志打印，或 `POST /api/enroll/issue` 签发 | 「连接设置」填注册码 → 点「用注册码激活」 | 不想分发口令、临时给某人用 |
+### Authentication (no user accounts)
 
-> 两种方式激活后，本机都会拿到专属**设备凭据**（`c1.<id>.<secret>`，加密落盘），
-> 之后的连接不再需要口令/注册码本身。
+| Mode | Server | Client | Best for |
+|------|--------|--------|----------|
+| **Shared secret** (recommended) | `-auth <secret>` or `auth:` in YAML | Connection Settings → enter the same secret → Save → "Activate this device with shared secret" | Teams/individuals: clients self-issue device credentials that can be revoked individually |
+| **One-time enrollment code** | no `auth`; printed in the log or issued via `POST /api/enroll/issue` | Connection Settings → enter code → "Activate with enrollment code" | Handing access to someone temporarily without distributing a shared secret |
 
-## 三、客户端使用
+After either activation, the device stores a unique credential (`c1.<id>.<secret>`, encrypted at
+rest); later connections no longer need the original secret or code.
 
-### 1. 首次启动与连接设置（远程协助）
+## Client usage
 
-1. 启动 `open123go`，进入「**远程协助**」标签页。
-2. 点页首「**信令: …**」徽标，打开「**连接设置**」：
-   - **信令地址**：`https://relay.example.com`（最简部署无 nginx 时填 `http://relay.example.com:18080`）；
-   - **中继地址**：`relay.example.com:18443`（最简部署填 `relay.example.com:18443`）；
-   - **共享口令**：填服务端 `-auth` 的同一串（或留空，改用注册码）；
-   - 点「**保存设置**」，再点「**用共享口令激活本机**」（或填注册码点「用注册码激活」）。
-3. 徽标变绿（「信令: 已连接 · 凭据已校验」）即配置完成。
+**First run / remote signaling**
 
-也可直接改 `~/.123go/config.json`（`rdcli.signal_url` / `rdcli.relay_url` / `rdcli.auth`），效果相同。
+1. Launch `open123go` and open the **Remote Assistance** tab.
+2. Click the **Signaling: …** badge to open Connection Settings:
+   - Signaling URL: `https://relay.example.com` (or `http://relay.example.com:18080` for the
+     no-nginx quick start);
+   - Relay address: `relay.example.com:18443`;
+   - Shared secret: the same string as the relay's `-auth` (leave blank to use an enrollment code);
+   - Save Settings, then activate the device using the shared secret or the enrollment code.
+3. The badge turns green ("Signaling: connected · credential verified").
 
-### 2. SSH 终端 / SFTP
+You can also edit `~/.123go/config.json` directly (`rdcli.signal_url`, `rdcli.relay_url`,
+`rdcli.auth`).
 
-1. 「连接会话管理」新建书签（主机/端口/用户/密码或私钥，支持 SOCKS5/HTTP 代理），或点会话栏「＋」直连。
-2. 终端多标签并行；断线自动重连（圆点：绿=已连接 / 黄=重连中 / 红=已断开，红色后点「重连会话」一键恢复）。
-3. 切到「**文件传输**」：左右双栏拖拽互传（本机→远端=上传，远端→本机=下载），支持断点续传；
-   右键远端文件可「**文本打开**」直接查看配置/日志（只读，最大 2 MiB）。
+**SSH / SFTP**
 
-### 3. 远程协助（受助机 ⇄ 操作员）
+Create a bookmark (host/port/user/password or private key, proxy optional) or use the `+` button
+for a one-off connection. Terminal tabs reconnect automatically (dot colors: green = connected,
+yellow = reconnecting, red = disconnected; click "Reconnect session" to retry). In **File Transfer**,
+drag files between panes (left→right = upload, right→left = download) with resume support; right-click
+a remote file and choose **Open as Text** to view configs/logs without downloading (read-only, 2 MiB cap).
 
-**受助机（被控端）**：远程协助页「受助机 · 共享本机屏幕」→ 点「**开始共享**」→
-把界面上显示的「**机器码 + 会话 ID**」发给操作员（可点「复制配对信息」）。会话 ID 每次随机生成、
-共享结束即作废。
+**Remote assistance**
 
-**操作员（控制端）**：远程协助页「操作员 · 接入协助」→ 填对方机器码 + 会话 ID → 「**接入**」。
-连上后可全屏观看、键鼠操作（受助机可勾选关掉键盘/鼠标）、双向传文件、文字对话。
+- **Helper (host side):** Remote Assistance → "Helper · Share this machine's screen" → **Start sharing**
+  → send the displayed **machine code + session ID** to the operator (a "Copy pairing info" button is
+  available). The session ID is freshly generated every time and invalidated when sharing stops.
+- **Operator (control side):** Remote Assistance → "Operator · Join a session" → enter the machine
+  code and session ID → **Join**. Full-screen viewing, keyboard/mouse control (the host can disable
+  either), two-way file transfer, and text chat are available.
+- Both ends show a **Channel: P2P direct / Server relay** badge. UDP hole punching is attempted first;
+  if it fails within 10 s, traffic falls back to the relay automatically.
 
-> P2P 说明：两端优先尝试 UDP 打洞直连（快、不占服务器带宽），10 秒打不通自动走服务器中继。
-> 两端都显示「通道: P2P 直连 / 服务器中继」徽标，一眼分清当前链路。
+**Local files**
 
-### 4. 配置文件位置
+| Content | Path |
+|---------|------|
+| Client config (bookmarks, rdcli, theme) | `~/.123go/config.json` (credential fields encrypted) |
+| Local database (audit, sessions) | `~/.123go/123go.db` |
+| `known_hosts` | `~/.123go/known_hosts` |
+| Relay state (codes, activated devices) | server `state_file` (default `/var/lib/open123go/state.json`) |
 
-| 内容 | 路径 |
-|------|------|
-| 客户端配置（书签/rdcli/主题） | `~/.123go/config.json`（凭据字段加密） |
-| 本地数据库（审计/会话） | `~/.123go/123go.db` |
-| known_hosts | `~/.123go/known_hosts` |
-| relay 状态（注册码/已激活设备） | 服务端 `state_file`（默认 `/var/lib/open123go/state.json`） |
+## Troubleshooting
 
-## 四、常见问题
+| Symptom | Check |
+|---------|-------|
+| Client cannot reach signaling | Click the Signaling badge and verify URLs; confirm the firewall/security group allows 443 (or 18080) and 18443 |
+| "Secret mismatch" | The client's shared secret must exactly match the relay's `-auth`; after changing it, save and activate the device again |
+| Video stalls but the session stays up | Check both **Channel** badges; P2P can be blocked by NAT. Set `rdcli.p2p` to `false` in `config.json` to force relay mode as a control test |
+| Cannot connect on Chinese domestic OSes (Kylin/UOS) | Built-in multi-source DNS fallback handles blocked UDP DNS; arm64 defaults to the browser UI for stability |
+| Console window / garbled Chinese logs after plain `go build` on Windows | Use `-H windowsgui` to hide the console; UTF-8 output is enabled by the app itself since v0.1.0 |
+| Start at boot | Windows installer provides it; on Linux use a systemd user service or the desktop autostart entry (`123go.desktop` is included) |
 
-- **客户端连不上信令？** 页首「信令」徽标点击打开「连接设置」核对地址；确认服务器安全组放行
-  443（或 18080）与 18443。
-- **提示「口令不匹配」？** 「连接设置」里的共享口令必须与 relay 的 `-auth` 完全一致；改完保存后
-  重新「用共享口令激活本机」。
-- **画面卡但没断？** 优先看两端「通道」徽标：P2P 直连受 NAT 影响时自动回落中继；也可在
-  `config.json` 里把 `rdcli.p2p` 设为 `false` 强制走中继做对照。
-- **国产 OS（麒麟/统信）连不上？** 内置多源 DNS 兜底（系统解析 → Go 解析 → 公共 DNS over TCP）
-  应对 UDP DNS 被拦场景；arm64 上默认浏览器兜底 UI，稳定性优先。
-- **Windows 直接 `go build` 后运行出现控制台黑窗/中文乱码？** 黑窗用 `-H windowsgui` 消除；
-  中文日志乱码已由程序内置的 `SetConsoleOutputCP(65001)` 自动修复（v0.1.0 起）。
-- **开机自启？** Windows 安装版自带；Linux 可用 systemd user service 或桌面自启目录
-  （程序已内置 `123go.desktop` 支持）。
+## Verified at v0.1.0
 
-## 五、验证记录（v0.1.0 发布前实测）
+| Check | Result |
+|-------|--------|
+| Build matrix: Windows amd64/arm64, Linux amd64/arm64/loong64, macOS amd64/arm64 clients; Linux amd64/arm64 relay | 9/9 passed |
+| `go vet ./...` | clean |
+| Unit + integration tests (real SSH/SFTP server: terminal, upload/download/resume, chmod, Open as Text, auto-reconnect) | passed |
+| Relay smoke test (enrollment code, `/api/health` 200, `/api/verify` 200 vs 401, rate limiting) and full client pairing/remote-share flow | passed |
 
-| 验证项 | 结果 |
-|--------|------|
-| 编译矩阵：windows/amd64+arm64、linux/amd64+arm64+loong64、darwin/amd64+arm64 客户端；linux/amd64+arm64 relay | ✅ 9/9 通过 |
-| `go vet ./...` | ✅ 干净（无警告） |
-| 单元 + 集成测试（含真实 SSH/SFTP 服务器全流程：终端/SFTP 上传下载续传/删改权限/文本打开/断线自愈） | ✅ 全部通过 |
-| relay 真实启动冒烟：一次性注册码打印、`/api/health` 200、`/api/verify` 正确口令 200 / 无凭据 401、频控生效 | ✅ 通过 |
-| 客户端真实启动冒烟（隔离配置目录）：DPAPI 加密启用、WebUI 伺服、浏览器编码桥（h264/vp9）就绪 | ✅ 通过 |
-| 远程协助链路冒烟：保存连接设置 → 共享口令自助激活 → 信令实测 verified → 开始共享（机器码/会话 ID 生成）→ 状态轮询 active → 停止共享 | ✅ 全链路通过 |
-| 发布脚本 `tools/build_release.sh` 产物 + `-H windowsgui` 版本真实运行 | ✅ 通过 |
+## Documentation
 
-## 六、商业版与社区版对比
+- [Remote assistance usage guide](docs/远程协助使用说明.md) (Chinese)
+- [Remote assistance architecture](docs/ARCHITECTURE.md) (Chinese)
+- [Client auto-update](docs/auto-update.md) (Chinese)
 
-- **社区版**（本仓库）：SSH 终端 / SFTP / 远程协助核心能力，免注册、自托管，GPLv3 开源 + 商业双许可。
-- **商业版 123go**：在开源能力之上提供账户体系、计费运营后台、远程协助长期密码（固定会话）、
-  AI 运维诊断、Windows 安装包与官方托管服务，适合开箱即用与团队商业化运营。
-  **下载地址：https://www.123life.com.cn/123go/index.html**
-- **商务联系（商业许可 / OEM / SaaS 授权）**：fanmateds@163.com
+## License and contributing
 
-## 七、开源协议与商用许可（双许可）
+open123go is **dual-licensed** under [GPLv3](LICENSE) or a [commercial license](COMMERCIAL_LICENSE.md):
 
-123go 采用**双许可（Dual Licensing）**模式（详见 [LICENSE](LICENSE)）：
+| Path | When to use | Key obligation |
+|------|-------------|----------------|
+| GPLv3 | Internal use, open-source projects, derivatives you are willing to publish | Derived works you distribute must be released under GPLv3; internal-only modifications are exempt |
+| Commercial license | Closed-source distribution, SaaS/hosting, OEM, white-labeling, or commercial support | Sign the commercial license agreement; no source-disclosure obligation |
 
-| 路径 | 适用场景 | 核心义务 |
-|------|----------|----------|
-| **GPLv3 开源许可** | 内部使用、开源项目、愿意开源衍生作品 | 分发衍生作品时必须以 GPLv3 开放源代码；内部使用不触发 |
-| **商业许可** | 闭源分发、SaaS/托管服务、OEM、去除品牌、需要商业保证 | 与许可方签署《123go 商业许可协议》（[COMMERCIAL_LICENSE.md](COMMERCIAL_LICENSE.md)），无开源义务 |
+For commercial licensing / OEM / SaaS: **fanmateds@163.com**.
+Before contributing code, read and accept [CLA.md](CLA.md) — dual licensing requires a
+relicensing grant. Third-party components retain their own licenses, see [THIRD_PARTY.md](THIRD_PARTY.md).
+The names and logos "123go" / "open123go" are not covered by the license grant.
 
-- 无法满足 GPLv3 开源义务又希望商用的，请先联系获取商业许可：**fanmateds@163.com**。
-- 向本项目贡献代码前请阅读并同意 [CLA.md](CLA.md)（贡献者许可协议）——双许可模式要求
-  贡献授予再许可权，否则贡献无法纳入商业许可版本。
-- 随源码分发的第三方组件（终端库 xterm.js 等）保留各自原始许可，
-  见 [THIRD_PARTY.md](THIRD_PARTY.md)。
-- "123go" / "open123go" 名称、Logo 及商标不属于本许可授予范围。
+Copyright (c) 2026 一二三生活科技(北京)有限公司. All rights reserved.
